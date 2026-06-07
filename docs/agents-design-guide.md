@@ -61,26 +61,42 @@ type AgentSnapshot = {
   provider: string;
   runtime: string;
   finalSystemPrompt: string;
+  finalPrompt: string;
+  promptParts: {
+    platform: string;
+    everyTurn: string;
+    customAgent: string;
+    userMessage: string;
+  };
   enabledTools: string[];
   permissionBoundary: string;
 };
 ```
 
-## Prompt 拼接规则
+## Prompt 组装规则
 
-建议运行时按以下顺序生成最终 System Prompt：
+当前前端按内部指令生成 `finalSystemPrompt`，其中平台层只在会话首轮注入，每轮上下文会随每次用户消息注入：
+
+- 平台 Prompt：`prompts/platform-prompt.md`
+- 每轮对话 Prompt：`prompts/every-turn-prompt.md`
+- 用户自定义 Agent Prompt：`CustomAgent.systemPrompt`
+
+发送对话时，`finalPrompt` 使用显式边界隔离内部指令和用户请求：
 
 ```text
-平台安全规则
-+
-基础 Agent 默认 System Prompt
-+
-用户自定义 System Prompt
-+
-当前会话与工作区上下文
+<agenthub_internal_instructions>
+首轮：平台 Prompt + 每轮对话 Prompt + 用户自定义 Agent Prompt
+后续轮次：每轮对话 Prompt + 用户自定义 Agent Prompt
+</agenthub_internal_instructions>
+
+<user_request>
+用户本轮消息
+</user_request>
 ```
 
-用户自定义 System Prompt 只能补充角色、偏好和任务约束，不能提升权限，也不能覆盖平台安全规则。
+每轮对话 Prompt 会在发送前替换运行时变量，例如 `{{agent_name}}`、`{{base_agent_id}}`、`{{conversation_id}}`、`{{turn_id}}`、`{{workspace_path}}` 和 `{{current_time}}`。
+
+用户自定义 Agent Prompt 只能补充角色、偏好和任务约束，不能提升权限，也不能覆盖平台 Prompt 和每轮对话 Prompt。基础 Agent 的 `defaultSystemPrompt` 暂不参与最终拼接，基础 Agent 仍作为 provider、runtime、工具集合和权限边界来源。
 
 ## 工具权限规则
 
@@ -111,6 +127,12 @@ customAgent.enabledTools ⊆ baseAgent.availableTools
 - `src/app/storage.ts`
 - `src/app/App.tsx`
 - `src/app/components/LeftSidebar.tsx`
+- `src/app/components/AgentsPage.tsx`
+
+已新增 Prompt 文件：
+
+- `prompts/platform-prompt.md`
+- `prompts/every-turn-prompt.md`
 
 本地存储 key：
 
@@ -127,6 +149,7 @@ agenthub.customAgents.v1
 - 设置基础或自定义 Agent 为默认启用。
 - 删除自定义 Agent。
 - 右侧展示运行配置预览和 Prompt 拼接顺序。
+- 发送对话时保留聊天气泡中的用户原文，WebSocket 请求的 `prompt` 字段发送带内部指令边界和用户请求边界的最终 Prompt。
 
 ## 与现有后端的兼容策略
 
@@ -140,7 +163,7 @@ agenthub.customAgents.v1
 }
 ```
 
-当前前端如果用户选择的是自定义 Agent，会将其映射为 `baseAgentId` 后发送。例如：
+当前前端如果用户选择的是自定义 Agent，会将 `agents` 映射为 `baseAgentId`，同时把带边界的最终 Prompt 放入 `prompt` 字段，并附带 `userPrompt` 与 `agentSnapshots` 供后端后续消费。例如：
 
 ```json
 {
@@ -152,22 +175,35 @@ agenthub.customAgents.v1
 
 ```json
 {
-  "agents": ["codex"]
+  "type": "prompt",
+  "agents": ["codex"],
+  "prompt": "<agenthub_internal_instructions>\n...\n</agenthub_internal_instructions>\n\n<user_request>\n用户输入原文\n</user_request>",
+  "userPrompt": "用户输入原文",
+  "agentSnapshots": [
+    {
+      "agentId": "custom_agent_xxx",
+      "baseAgentId": "codex",
+      "finalPrompt": "...",
+      "enabledTools": ["read-files", "write-files"]
+    }
+  ]
 }
 ```
 
-这样不会破坏现有后端协议，但后端暂时不会消费自定义 System Prompt。
+这样不会破坏现有后端协议：旧后端仍只需要读取 `agents` 和 `prompt` 即可执行；新后端可以进一步读取 `userPrompt` 和 `agentSnapshots` 做审计、回放和后端侧校验。
 
 ## 后端后续建议
 
-后端支持自定义 Agent 后，建议会话创建或 prompt 请求增加 `agentSnapshots` 字段：
+后端支持自定义 Agent 后，建议正式消费 prompt 请求中的 `agentSnapshots` 字段：
 
 ```json
 {
   "type": "prompt",
   "conversationId": "conv_xxx",
   "turnId": "turn_xxx",
-  "agents": ["custom_agent_frontend"],
+  "agents": ["codex"],
+  "prompt": "<agenthub_internal_instructions>\n...\n</agenthub_internal_instructions>\n\n<user_request>\n请实现登录页\n</user_request>",
+  "userPrompt": "请实现登录页",
   "agentSnapshots": [
     {
       "agentId": "custom_agent_frontend",
@@ -176,11 +212,17 @@ agenthub.customAgents.v1
       "provider": "codex",
       "runtime": "acpx/codex",
       "finalSystemPrompt": "...",
+      "finalPrompt": "...",
+      "promptParts": {
+        "platform": "...",
+        "everyTurn": "...",
+        "customAgent": "...",
+        "userMessage": "请实现登录页"
+      },
       "enabledTools": ["read-files", "write-files", "run-shell"],
       "permissionBoundary": "workspace-write"
     }
-  ],
-  "prompt": "..."
+  ]
 }
 ```
 
@@ -189,7 +231,7 @@ agenthub.customAgents.v1
 1. 根据 baseAgentId 读取平台内置基础 Agent。
 2. 校验 enabledTools 是否为 availableTools 子集。
 3. 校验 permissionBoundary 不超过基础 Agent 边界。
-4. 拼接最终 System Prompt。
+4. 使用 `promptParts` 或 `finalPrompt` 记录本轮实际提示词。
 5. 将 AgentSnapshot 保存到会话运行记录。
 
 ## 产品约束建议

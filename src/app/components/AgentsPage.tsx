@@ -1,29 +1,29 @@
-import { useMemo } from 'react';
+import { ChangeEvent, useEffect, useMemo, useRef } from 'react';
 import {
-  Atom,
   Bot,
-  Brain,
   Check,
-  Code,
   Copy,
-  Cpu,
-  FileText,
-  FlaskConical,
+  Pencil,
   Lock,
-  LucideIcon,
-  MessagesSquare,
   Plus,
-  Rocket,
   Save,
   Settings,
   ShieldCheck,
-  Sparkles,
-  Target,
   Trash2,
-  Wrench,
 } from 'lucide-react';
 import { AGENTS, createId } from '../agenthub';
 import type { AgentOption, CustomAgent, SettingsState } from '../types';
+import {
+  CustomAgentAvatar,
+  customAgentAvatarColors,
+  customAgentAvatarIcons,
+  getCustomAgentAvatarIcon,
+} from './AgentAvatar';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from './ui/popover';
 import {
   Select,
   SelectContent,
@@ -42,32 +42,6 @@ type AgentsPageProps = {
   onSelectionChange: (selection: AgentSelection) => void;
   onSettingsChange: (patch: Partial<SettingsState>) => void;
 };
-
-const avatarColors = [
-  'from-blue-500 to-purple-600',
-  'from-purple-500 to-pink-500',
-  'from-emerald-500 to-teal-600',
-  'from-orange-500 to-red-500',
-  'from-indigo-500 to-blue-600',
-  'from-cyan-500 to-blue-600',
-  'from-rose-500 to-orange-500',
-  'from-lime-500 to-emerald-600',
-];
-
-const avatarIcons: Array<{ id: string; label: string; icon: LucideIcon }> = [
-  { id: 'sparkles', label: '通用专家', icon: Sparkles },
-  { id: 'brain', label: '推理分析', icon: Brain },
-  { id: 'code', label: '代码工程', icon: Code },
-  { id: 'bot', label: '自动助手', icon: Bot },
-  { id: 'messages', label: '对话协作', icon: MessagesSquare },
-  { id: 'target', label: '目标规划', icon: Target },
-  { id: 'wrench', label: '工具执行', icon: Wrench },
-  { id: 'file-text', label: '文档处理', icon: FileText },
-  { id: 'flask', label: '实验研究', icon: FlaskConical },
-  { id: 'cpu', label: '模型运行', icon: Cpu },
-  { id: 'rocket', label: '快速交付', icon: Rocket },
-  { id: 'atom', label: '知识探索', icon: Atom },
-];
 
 function findBaseAgent(id: string): AgentOption {
   return AGENTS.find((agent) => agent.id === id) || AGENTS[0];
@@ -90,29 +64,6 @@ function permissionLabel(permission?: AgentOption['permissionBoundary']) {
   return '只读';
 }
 
-function getAvatarIcon(iconId?: string) {
-  return avatarIcons.find((item) => item.id === iconId)?.icon || Sparkles;
-}
-
-function AgentAvatar({
-  iconId,
-  color,
-  className,
-  iconClassName,
-}: {
-  iconId?: string;
-  color?: string;
-  className: string;
-  iconClassName: string;
-}) {
-  const Icon = getAvatarIcon(iconId);
-  return (
-    <div className={`flex shrink-0 items-center justify-center bg-gradient-to-br ${color || avatarColors[0]} ${className}`}>
-      <Icon className={iconClassName} />
-    </div>
-  );
-}
-
 export function AgentsPage({
   settings,
   customAgents,
@@ -130,7 +81,7 @@ export function AgentsPage({
   const selectedAgentName = selectedCustomAgent?.name || selectedBaseAgent.name;
   const selectedAgentDescription = selectedCustomAgent?.description || selectedBaseAgent.description;
   const selectedTools = selectedCustomAgent?.enabledTools || selectedBaseAgent.defaultTools || [];
-  const selectedRuntimeId = selectedBaseAgent.id;
+  const selectedAgentId = selectedCustomAgent?.id || selectedBaseAgent.id;
 
   const selectedAgentIds = useMemo(() => new Set(settings.selectedAgents), [settings.selectedAgents]);
   const customAgentsByBase = useMemo(() => {
@@ -153,8 +104,8 @@ export function AgentsPage({
       baseAgentId,
       name: `${baseAgent.name} 专家`,
       description: `基于 ${baseAgent.name} 的自定义 Agent。`,
-      avatarIcon: avatarIcons[customAgents.length % avatarIcons.length].id,
-      avatarColor: avatarColors[customAgents.length % avatarColors.length],
+      avatarIcon: customAgentAvatarIcons[customAgents.length % customAgentAvatarIcons.length].id,
+      avatarColor: customAgentAvatarColors[customAgents.length % customAgentAvatarColors.length],
       systemPrompt: '',
       enabledTools: baseAgent.defaultTools || [],
       defaultSelected: false,
@@ -231,11 +182,9 @@ export function AgentsPage({
               <div className="mb-4 flex items-start justify-between gap-4">
                 <div className="flex min-w-0 items-center gap-3">
                   {selectedCustomAgent ? (
-                    <AgentAvatar
-                      iconId={selectedCustomAgent.avatarIcon}
-                      color={selectedCustomAgent.avatarColor}
-                      className="h-12 w-12 rounded-xl"
-                      iconClassName="h-5 w-5 text-white"
+                    <AvatarPicker
+                      agent={selectedCustomAgent}
+                      onPatch={(patch) => patchCustomAgent(selectedCustomAgent.id, patch)}
                     />
                   ) : (
                     <BaseAgentLogo
@@ -250,24 +199,22 @@ export function AgentsPage({
                         {selectedCustomAgent ? '自定义' : '内置'}
                       </span>
                     </div>
-                    <p className="mt-1 text-sm text-muted-foreground">{selectedAgentDescription}</p>
+                    <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{selectedAgentDescription}</p>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  {!selectedCustomAgent ? (
-                    <button
-                      type="button"
-                      onClick={() => updateSelectedAgents(selectedRuntimeId, !selectedAgentIds.has(selectedRuntimeId))}
-                      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                        selectedAgentIds.has(selectedRuntimeId)
-                          ? 'bg-blue-50 text-blue-600'
-                          : 'border border-border hover:bg-accent'
-                      }`}
-                    >
-                      {selectedAgentIds.has(selectedRuntimeId) ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-                      {selectedAgentIds.has(selectedRuntimeId) ? '默认 Agent' : '设为默认'}
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => updateSelectedAgents(selectedAgentId, !selectedAgentIds.has(selectedAgentId))}
+                    className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                      selectedAgentIds.has(selectedAgentId)
+                        ? 'bg-blue-50 text-blue-600'
+                        : 'border border-border hover:bg-accent'
+                    }`}
+                  >
+                    {selectedAgentIds.has(selectedAgentId) ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                    {selectedAgentIds.has(selectedAgentId) ? '默认 Agent' : '设为默认'}
+                  </button>
                   {!selectedCustomAgent ? (
                     <button
                       type="button"
@@ -317,67 +264,19 @@ export function AgentsPage({
                   </label>
                   <label className="block">
                     <span className="mb-1 block text-xs text-muted-foreground">描述</span>
-                    <input
+                    <AutoGrowTextarea
                       value={selectedCustomAgent.description}
-                      onChange={(event) => patchCustomAgent(selectedCustomAgent.id, { description: event.target.value })}
-                      className="h-10 w-full rounded-lg border border-border bg-input-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
+                      onChange={(value) => patchCustomAgent(selectedCustomAgent.id, { description: value })}
+                      minRows={1}
                     />
                   </label>
-                  <div className="grid gap-3">
-                    <div>
-                      <div className="mb-2 text-xs text-muted-foreground">头像图标</div>
-                      <div className="grid grid-cols-6 gap-2 sm:grid-cols-8 lg:grid-cols-12">
-                        {avatarIcons.map((item) => {
-                          const Icon = item.icon;
-                          const selected = selectedCustomAgent.avatarIcon === item.id;
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              title={item.label}
-                              aria-label={item.label}
-                              onClick={() => patchCustomAgent(selectedCustomAgent.id, { avatarIcon: item.id })}
-                              className={`flex aspect-square items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-accent ${
-                                selected ? 'border-blue-500 bg-blue-50 text-blue-600 ring-2 ring-blue-100' : 'border-border'
-                              }`}
-                            >
-                              <Icon className="h-4 w-4" />
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="mb-2 text-xs text-muted-foreground">头像颜色</div>
-                      <div className="flex flex-wrap gap-2">
-                        {avatarColors.map((color) => {
-                          const selected = selectedCustomAgent.avatarColor === color;
-                          const Icon = getAvatarIcon(selectedCustomAgent.avatarIcon);
-                          return (
-                            <button
-                              key={color}
-                              type="button"
-                              title="选择头像颜色"
-                              aria-label="选择头像颜色"
-                              onClick={() => patchCustomAgent(selectedCustomAgent.id, { avatarColor: color })}
-                              className={`flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br ${color} ${
-                                selected ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-background' : ''
-                              }`}
-                            >
-                              <Icon className="h-4 w-4 text-white" />
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
                   <label className="block">
                     <span className="mb-1 block text-xs text-muted-foreground">System Prompt</span>
-                    <textarea
+                    <AutoGrowTextarea
                       value={selectedCustomAgent.systemPrompt}
-                      onChange={(event) => patchCustomAgent(selectedCustomAgent.id, { systemPrompt: event.target.value })}
+                      onChange={(value) => patchCustomAgent(selectedCustomAgent.id, { systemPrompt: value })}
                       placeholder="描述这个 Agent 的角色、工作方式、输出偏好和约束..."
-                      className="min-h-[180px] w-full resize-none rounded-lg border border-border bg-input-background px-3 py-3 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-ring"
+                      minRows={6}
                     />
                   </label>
                 </div>
@@ -517,5 +416,137 @@ export function AgentsPage({
         </aside>
       </div>
     </main>
+  );
+}
+
+function AutoGrowTextarea({
+  value,
+  onChange,
+  placeholder,
+  minRows = 1,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  minRows?: number;
+}) {
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    resizeTextarea(textareaRef.current);
+  }, [value]);
+
+  function handleChange(event: ChangeEvent<HTMLTextAreaElement>) {
+    onChange(event.target.value);
+    resizeTextarea(event.target);
+  }
+
+  return (
+    <textarea
+      ref={textareaRef}
+      value={value}
+      onChange={handleChange}
+      placeholder={placeholder}
+      rows={minRows}
+      className="w-full resize-none overflow-hidden rounded-lg border border-border bg-input-background px-3 py-2 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-ring"
+    />
+  );
+}
+
+function resizeTextarea(textarea: HTMLTextAreaElement | null) {
+  if (!textarea) return;
+  textarea.style.height = 'auto';
+  textarea.style.height = `${textarea.scrollHeight}px`;
+}
+
+function AvatarPicker({
+  agent,
+  onPatch,
+}: {
+  agent: CustomAgent;
+  onPatch: (patch: Partial<CustomAgent>) => void;
+}) {
+  const PreviewIcon = getCustomAgentAvatarIcon(agent.avatarIcon);
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="relative rounded-xl outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          aria-label="设置头像"
+          title="设置头像"
+        >
+          <CustomAgentAvatar
+            agent={agent}
+            className="h-12 w-12 rounded-xl"
+            iconClassName="h-5 w-5 text-white"
+          />
+          <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-background bg-background text-muted-foreground shadow-sm">
+            <Pencil className="h-3 w-3" />
+          </span>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[320px] p-3">
+        <div className="space-y-4">
+          <div className="flex items-center gap-3">
+            <div className={`flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br ${agent.avatarColor}`}>
+              <PreviewIcon className="h-5 w-5 text-white" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-medium">头像</div>
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-2 text-xs text-muted-foreground">图标</div>
+            <div className="grid grid-cols-6 gap-2">
+              {customAgentAvatarIcons.map((item) => {
+                const Icon = item.icon;
+                const selected = agent.avatarIcon === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    title={item.label}
+                    aria-label={item.label}
+                    onClick={() => onPatch({ avatarIcon: item.id })}
+                    className={`flex aspect-square items-center justify-center rounded-lg border text-muted-foreground transition-colors hover:bg-accent ${
+                      selected ? 'border-blue-500 bg-blue-50 text-blue-600 ring-2 ring-blue-100' : 'border-border'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-2 text-xs text-muted-foreground">颜色</div>
+            <div className="flex flex-wrap gap-2">
+              {customAgentAvatarColors.map((color) => {
+                const selected = agent.avatarColor === color;
+                const Icon = getCustomAgentAvatarIcon(agent.avatarIcon);
+                return (
+                  <button
+                    key={color}
+                    type="button"
+                    title="选择头像颜色"
+                    aria-label="选择头像颜色"
+                    onClick={() => onPatch({ avatarColor: color })}
+                    className={`flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br ${color} ${
+                      selected ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-background' : ''
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 text-white" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

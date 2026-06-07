@@ -1,5 +1,13 @@
 import { AGENTS } from './agenthub';
-import type { AgentRunView, ChatSession, CustomAgent, LocalTurn, SettingsState } from './types';
+import type {
+  AgentPromptSnapshot,
+  AgentRunView,
+  BackendPromptDebug,
+  ChatSession,
+  CustomAgent,
+  LocalTurn,
+  SettingsState,
+} from './types';
 
 const SESSIONS_KEY = 'agenthub.sessions.v2';
 const SETTINGS_KEY = 'agenthub.settings.v2';
@@ -10,6 +18,7 @@ export const defaultSettings: SettingsState = {
   wsUrl: 'ws://127.0.0.1:8765',
   selectedAgents: ['codex'],
   toolApprovalMode: 'allow-all',
+  promptEnhancementsEnabled: true,
   debugMode: false,
 };
 
@@ -68,7 +77,7 @@ function normalizeSettings(value: Partial<SettingsState> & { approveAll?: unknow
     ? value.selectedAgents
         .filter((agent): agent is string => typeof agent === 'string' && agent.trim().length > 0)
         .map(normalizeAgentId)
-        .filter((agent) => AGENTS.some((baseAgent) => baseAgent.id === agent))
+        .filter((agent) => AGENTS.some((baseAgent) => baseAgent.id === agent) || isCustomAgentId(agent))
     : [];
   const toolApprovalMode =
     value.toolApprovalMode === 'allow-all' || value.toolApprovalMode === 'deny-all'
@@ -82,6 +91,10 @@ function normalizeSettings(value: Partial<SettingsState> & { approveAll?: unknow
     ...value,
     selectedAgents: selectedAgents.length > 0 ? [selectedAgents[0]] : defaultSettings.selectedAgents,
     toolApprovalMode,
+    promptEnhancementsEnabled:
+      typeof value.promptEnhancementsEnabled === 'boolean'
+        ? value.promptEnhancementsEnabled
+        : defaultSettings.promptEnhancementsEnabled,
     debugMode: Boolean(value.debugMode),
   };
 }
@@ -118,6 +131,8 @@ function normalizeSession(value: unknown): ChatSession {
         : [],
     createdAt: timestamp,
     updatedAt: typeof record?.updatedAt === 'string' ? record.updatedAt : timestamp,
+    pinnedAt: typeof record?.pinnedAt === 'string' ? record.pinnedAt : undefined,
+    archivedAt: typeof record?.archivedAt === 'string' ? record.archivedAt : undefined,
     turns: Array.isArray(record?.turns) ? record.turns.map(normalizeTurn).filter(Boolean) : [],
     files: Array.isArray(record?.files) ? record.files.map(normalizeWorkspaceFile).filter(Boolean) : [],
     filesUpdatedAt: typeof record?.filesUpdatedAt === 'string' ? record.filesUpdatedAt : undefined,
@@ -169,8 +184,61 @@ function normalizeTurn(value: unknown): LocalTurn {
   return {
     id: typeof record?.id === 'string' ? record.id : '',
     userMessage: typeof record?.userMessage === 'string' ? record.userMessage : '',
+    backendPrompt: normalizeBackendPrompt(record?.backendPrompt),
     runs: Array.isArray(record?.runs) ? record.runs.map(normalizeRun).filter(Boolean) : [],
     createdAt: timestamp,
+  };
+}
+
+function normalizeBackendPrompt(value: unknown): BackendPromptDebug | undefined {
+  const record = asRecord(value);
+  if (!record || typeof record.prompt !== 'string') return undefined;
+  return {
+    agents: Array.isArray(record.agents)
+      ? record.agents.filter((agent): agent is string => typeof agent === 'string')
+      : [],
+    prompt: record.prompt,
+    userPrompt: typeof record.userPrompt === 'string' ? record.userPrompt : '',
+    agentSnapshots: Array.isArray(record.agentSnapshots)
+      ? record.agentSnapshots.map(normalizeAgentPromptSnapshot).filter(Boolean)
+      : [],
+  };
+}
+
+function normalizeAgentPromptSnapshot(value: unknown): AgentPromptSnapshot | null {
+  const record = asRecord(value);
+  if (!record || typeof record.agentId !== 'string' || typeof record.baseAgentId !== 'string') return null;
+  const promptParts = asRecord(record.promptParts);
+  return {
+    agentId: record.agentId,
+    baseAgentId: record.baseAgentId,
+    name: typeof record.name === 'string' ? record.name : record.agentId,
+    provider:
+      record.provider === 'codex' ||
+      record.provider === 'claude' ||
+      record.provider === 'opencode' ||
+      record.provider === 'openai' ||
+      record.provider === 'local'
+        ? record.provider
+        : undefined,
+    runtime: typeof record.runtime === 'string' ? record.runtime : undefined,
+    finalSystemPrompt: typeof record.finalSystemPrompt === 'string' ? record.finalSystemPrompt : '',
+    finalPrompt: typeof record.finalPrompt === 'string' ? record.finalPrompt : '',
+    promptParts: {
+      platform: typeof promptParts?.platform === 'string' ? promptParts.platform : '',
+      everyTurn: typeof promptParts?.everyTurn === 'string' ? promptParts.everyTurn : '',
+      customAgent: typeof promptParts?.customAgent === 'string' ? promptParts.customAgent : '',
+      userMessage: typeof promptParts?.userMessage === 'string' ? promptParts.userMessage : '',
+    },
+    enabledTools: Array.isArray(record.enabledTools)
+      ? record.enabledTools.filter((tool): tool is string => typeof tool === 'string')
+      : [],
+    permissionBoundary:
+      record.permissionBoundary === 'read-only' ||
+      record.permissionBoundary === 'workspace-write' ||
+      record.permissionBoundary === 'full-access'
+        ? record.permissionBoundary
+        : undefined,
   };
 }
 
@@ -242,4 +310,8 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 
 function normalizeAgentId(agentId: string) {
   return agentId === 'gemini' ? 'opencode' : agentId;
+}
+
+function isCustomAgentId(agentId: string) {
+  return /^custom_agent_[a-zA-Z0-9_-]+$/.test(agentId);
 }

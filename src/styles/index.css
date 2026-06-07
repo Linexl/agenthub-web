@@ -1,3 +1,188 @@
 @import './fonts.css';
 @import './tailwind.css';
 @import './theme.css';
+
+.agent-markdown {
+  color: hsl(var(--card-foreground));
+  line-height: 1.72;
+  word-break: break-word;
+}
+
+.agent-markdown > :first-child {
+  margin-top: 0;
+}
+
+.agent-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.agent-markdown p,
+.agent-markdown ul,
+.agent-markdown ol,
+.agent-markdown blockquote,
+.agent-markdown table {
+  margin: 0.75rem 0;
+}
+
+.agent-markdown h1,
+.agent-markdown h2,
+.agent-markdown h3,
+.agent-markdown h4 {
+  margin: 1rem 0 0.45rem;
+  color: hsl(var(--foreground));
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.agent-markdown h1 {
+  border-bottom: 1px solid hsl(var(--border));
+  padding-bottom: 0.4rem;
+  font-size: 1.2rem;
+}
+
+.agent-markdown h2 {
+  font-size: 1.08rem;
+}
+
+.agent-markdown h3,
+.agent-markdown h4 {
+  font-size: 1rem;
+}
+
+.agent-markdown ul,
+.agent-markdown ol {
+  padding-left: 1.1rem;
+}
+
+.agent-markdown ul {
+  list-style: disc;
+}
+
+.agent-markdown ol {
+  list-style: decimal;
+}
+
+.agent-markdown li {
+  margin: 0.28rem 0;
+  padding-left: 0.2rem;
+}
+
+.agent-markdown li::marker {
+  color: hsl(var(--muted-foreground));
+}
+
+.agent-markdown input[type="checkbox"] {
+  margin-right: 0.45rem;
+  vertical-align: -0.1rem;
+}
+
+.agent-markdown hr {
+  margin: 1rem 0;
+  border: 0;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.agent-markdown blockquote {
+  border-left: 3px solid #818cf8;
+  border-radius: 0.5rem;
+  background: #eef2ff99;
+  color: #334155;
+  padding: 0.55rem 0.8rem;
+}
+
+.agent-markdown a {
+  color: #2563eb;
+  font-weight: 500;
+  text-decoration: none;
+  text-underline-offset: 2px;
+}
+
+.agent-markdown a:hover {
+  text-decoration: underline;
+}
+
+.agent-markdown table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.75rem;
+}
+
+.agent-markdown th,
+.agent-markdown td {
+  border-bottom: 1px solid hsl(var(--border));
+  padding: 0.55rem 0.7rem;
+  text-align: left;
+}
+
+.agent-markdown th {
+  background: #f8fafc;
+  font-weight: 600;
+}
+
+.agent-markdown tr:last-child td {
+  border-bottom: 0;
+}
+
+.agent-markdown :not(pre) > code {
+  border: 1px solid #dbeafe;
+  border-radius: 0.4rem;
+  background: #eff6ff;
+  color: #1d4ed8;
+  padding: 0.12rem 0.35rem;
+  font-size: 0.88em;
+  font-weight: 500;
+}
+
+.agent-markdown pre code {
+  background: transparent;
+  color: #1e293b;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+.agent-markdown .hljs-comment,
+.agent-markdown .hljs-quote {
+  color: #64748b;
+}
+
+.agent-markdown .hljs-keyword,
+.agent-markdown .hljs-selector-tag,
+.agent-markdown .hljs-subst {
+  color: #7c3aed;
+}
+
+.agent-markdown .hljs-string,
+.agent-markdown .hljs-attr,
+.agent-markdown .hljs-symbol,
+.agent-markdown .hljs-bullet {
+  color: #047857;
+}
+
+.agent-markdown .hljs-title,
+.agent-markdown .hljs-section,
+.agent-markdown .hljs-name {
+  color: #0369a1;
+}
+
+.agent-markdown .hljs-number,
+.agent-markdown .hljs-literal,
+.agent-markdown .hljs-variable,
+.agent-markdown .hljs-template-variable {
+  color: #b45309;
+}
+
+.agent-markdown .hljs-built_in,
+.agent-markdown .hljs-type,
+.agent-markdown .hljs-class {
+  color: #be123c;
+}
+
+.agent-markdown .hljs-emphasis {
+  font-style: italic;
+}
+
+.agent-markdown .hljs-strong {
+  font-weight: 700;
+}

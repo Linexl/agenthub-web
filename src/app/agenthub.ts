@@ -1,13 +1,17 @@
 import type {
   AgentOption,
+  AgentPromptSnapshot,
   AgentRunView,
   ChatSession,
   ConversationAgent,
+  CustomAgent,
   PermissionRequest,
   PermissionResolution,
   PermissionReview,
   ProxyEvent,
 } from './types';
+import platformPrompt from '../../prompts/platform-prompt.md?raw';
+import everyTurnPrompt from '../../prompts/every-turn-prompt.md?raw';
 
 export const AGENTS: AgentOption[] = [
   {
@@ -37,7 +41,7 @@ export const AGENTS: AgentOption[] = [
   {
     id: 'opencode',
     name: 'OpenCode',
-    description: 'OpenCode 提供的终端代码助手，支持代码生成、仓库操作、命令执行和多模型开发工作流。',
+    description: 'OpenCode 提供的终端代码助手，支持代码生成、仓库操作和命令执行。',
     provider: 'opencode',
     runtime: 'acpx/opencode',
     defaultSystemPrompt: '作为终端代码协作 Agent，聚焦代码生成、仓库操作、命令执行和多模型开发工作流。',
@@ -112,6 +116,158 @@ export function ensureAgent(agents: ConversationAgent[], agent: string) {
       status: 'unknown',
     },
   ];
+}
+
+export function createPromptPlan({
+  selectedAgents,
+  customAgents,
+  conversationId,
+  turnId,
+  workspacePath,
+  userMessage,
+  includePromptEnhancements = true,
+  includePlatformPrompt = false,
+  currentTime = nowIso(),
+}: {
+  selectedAgents: string[];
+  customAgents: CustomAgent[];
+  conversationId: string;
+  turnId: string;
+  workspacePath?: string;
+  userMessage: string;
+  includePromptEnhancements?: boolean;
+  includePlatformPrompt?: boolean;
+  currentTime?: string;
+}) {
+  const selected = selectedAgents.length > 0 ? [selectedAgents[0]] : ['codex'];
+  const customAgentById = new Map(customAgents.map((agent) => [agent.id, agent]));
+  const snapshots = selected.map((agentId) =>
+    createAgentPromptSnapshot({
+      selectedAgentId: agentId,
+      customAgent: customAgentById.get(agentId),
+      conversationId,
+      turnId,
+      workspacePath,
+      userMessage,
+      includePromptEnhancements,
+      includePlatformPrompt: includePromptEnhancements && includePlatformPrompt,
+      currentTime,
+    }),
+  );
+  const safeSnapshots = snapshots.length > 0 ? snapshots : [
+    createAgentPromptSnapshot({
+      selectedAgentId: 'codex',
+      conversationId,
+      turnId,
+      workspacePath,
+      userMessage,
+      includePromptEnhancements,
+      includePlatformPrompt: includePromptEnhancements && includePlatformPrompt,
+      currentTime,
+    }),
+  ];
+
+  return {
+    agents: safeSnapshots.map((snapshot) => snapshot.baseAgentId),
+    prompt: safeSnapshots[0]?.finalPrompt || userMessage,
+    agentSnapshots: safeSnapshots,
+  };
+}
+
+function createAgentPromptSnapshot({
+  selectedAgentId,
+  customAgent,
+  conversationId,
+  turnId,
+  workspacePath,
+  userMessage,
+  includePromptEnhancements,
+  includePlatformPrompt,
+  currentTime,
+}: {
+  selectedAgentId: string;
+  customAgent?: CustomAgent;
+  conversationId: string;
+  turnId: string;
+  workspacePath?: string;
+  userMessage: string;
+  includePromptEnhancements: boolean;
+  includePlatformPrompt: boolean;
+  currentTime: string;
+}): AgentPromptSnapshot {
+  const baseAgent = findBaseAgent(customAgent?.baseAgentId || selectedAgentId);
+  const everyTurn = renderPromptTemplate(everyTurnPrompt, {
+    agent_name: customAgent?.name || baseAgent.name,
+    base_agent_id: baseAgent.id,
+    conversation_id: conversationId,
+    turn_id: turnId,
+    workspace_path: workspacePath || '',
+    current_time: currentTime,
+  });
+  const customAgentPrompt = includePromptEnhancements ? customAgent?.systemPrompt.trim() || '' : '';
+  const promptParts = {
+    platform: includePlatformPrompt ? platformPrompt.trim() : '',
+    everyTurn: includePromptEnhancements ? everyTurn.trim() : '',
+    customAgent: customAgentPrompt,
+    userMessage,
+  };
+  const finalSystemPrompt = joinPromptSections([
+    ['平台 Prompt', promptParts.platform],
+    ['每轮对话 Prompt', promptParts.everyTurn],
+    ['用户自定义 Agent Prompt', promptParts.customAgent],
+  ]);
+  const finalPrompt = buildFinalPrompt(finalSystemPrompt, promptParts.userMessage);
+
+  return {
+    agentId: customAgent?.id || baseAgent.id,
+    baseAgentId: baseAgent.id,
+    name: customAgent?.name || baseAgent.name,
+    provider: baseAgent.provider,
+    runtime: baseAgent.runtime,
+    finalSystemPrompt,
+    finalPrompt,
+    promptParts,
+    enabledTools: normalizeEnabledTools(baseAgent, customAgent),
+    permissionBoundary: baseAgent.permissionBoundary,
+  };
+}
+
+function findBaseAgent(agentId: string): AgentOption {
+  return AGENTS.find((agent) => agent.id === agentId) || AGENTS[0];
+}
+
+function normalizeEnabledTools(baseAgent: AgentOption, customAgent?: CustomAgent) {
+  const availableTools = baseAgent.availableTools || [];
+  if (!customAgent) return baseAgent.defaultTools || [];
+  return customAgent.enabledTools.filter((tool) => availableTools.includes(tool));
+}
+
+function renderPromptTemplate(template: string, variables: Record<string, string>) {
+  return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => variables[key] || '');
+}
+
+function joinPromptSections(sections: Array<[string, string]>) {
+  return sections
+    .map(([title, content]) => [title.trim(), content.trim()] as const)
+    .filter(([, content]) => content.length > 0)
+    .map(([title, content]) => `## ${title}\n\n${content}`)
+    .join('\n\n---\n\n');
+}
+
+function buildFinalPrompt(systemPrompt: string, userMessage: string) {
+  if (!systemPrompt.trim()) return userMessage.trim();
+
+  return [
+    '<agenthub_internal_instructions>',
+    systemPrompt.trim(),
+    '</agenthub_internal_instructions>',
+    '',
+    '<user_request>',
+    userMessage.trim(),
+    '</user_request>',
+  ]
+    .filter((part) => part.length > 0)
+    .join('\n');
 }
 
 export function eventText(event: ProxyEvent): string {

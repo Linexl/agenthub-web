@@ -7,6 +7,7 @@ import { AgentsPage } from './components/AgentsPage';
 import {
   applyPermissionEvent,
   createId,
+  createPromptPlan,
   createRun,
   createSessionFromEvent,
   deriveTitle,
@@ -26,6 +27,7 @@ import {
 } from './storage';
 import type {
   AgentRunView,
+  BackendPromptDebug,
   ChatSession,
   ConnectionStatus,
   CustomAgent,
@@ -51,8 +53,9 @@ export default function App() {
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const socketRef = useRef<WebSocket | null>(null);
   const pendingFirstPromptRef = useRef<{
-    prompt: string;
-    agents: string[];
+    userMessage: string;
+    selectedAgents: string[];
+    includePromptEnhancements: boolean;
     turnId: string;
     createdAt: string;
   } | null>(null);
@@ -74,10 +77,14 @@ export default function App() {
         };
       }
 
-      return sessions.find((session) => session.id === activeSessionId) || sessions[0];
+      const activeSessions = orderSessions(sessions).filter((session) => !session.archivedAt);
+      return sessions.find((session) => session.id === activeSessionId && !session.archivedAt) || activeSessions[0];
     },
     [activeSessionId, sessions, settings.selectedAgents],
   );
+  const orderedSessions = useMemo(() => orderSessions(sessions), [sessions]);
+  const activeSessions = useMemo(() => orderedSessions.filter((session) => !session.archivedAt), [orderedSessions]);
+  const archivedSessions = useMemo(() => orderArchivedSessions(sessions), [sessions]);
 
   useEffect(() => {
     saveSessions(sessions.filter((session) => !session.id.startsWith('pending_')));
@@ -168,10 +175,49 @@ export default function App() {
     setSessions((current) => {
       const next = current.filter((session) => session.id !== sessionId);
       if (sessionId === activeSessionId) {
-        setActiveSessionId(next[0]?.id || '');
+        setActiveSessionId(orderSessions(next).find((session) => !session.archivedAt)?.id || '');
       }
       return next;
     });
+  }
+
+  function archiveSession(sessionId: string) {
+    const now = new Date().toISOString();
+    setSessions((current) => {
+      const next = current.map((session) =>
+        session.id === sessionId
+          ? { ...session, archivedAt: now, pinnedAt: undefined }
+          : session,
+      );
+      if (sessionId === activeSessionId) {
+        setActiveSessionId(orderSessions(next).find((session) => !session.archivedAt)?.id || '');
+      }
+      return next;
+    });
+  }
+
+  function restoreSession(sessionId: string) {
+    const now = new Date().toISOString();
+    setSessions((current) =>
+      current.map((session) =>
+        session.id === sessionId
+          ? { ...session, archivedAt: undefined, updatedAt: now }
+          : session,
+      ),
+    );
+    setActiveSessionId(sessionId);
+    setMainView('chat');
+  }
+
+  function toggleSessionPinned(sessionId: string) {
+    const now = new Date().toISOString();
+    setSessions((current) =>
+      current.map((session) =>
+        session.id === sessionId
+          ? { ...session, pinnedAt: session.pinnedAt ? undefined : now }
+          : session,
+      ),
+    );
   }
 
   function selectAgent(selection: AgentSelection) {
@@ -183,19 +229,30 @@ export default function App() {
     const trimmed = prompt.trim();
     if (!trimmed || !activeSession || activeSession.id.startsWith('pending_')) return;
 
-    const agents = resolveRuntimeAgents(settings.selectedAgents, customAgents);
     const turnId = createId('turn');
     const updatedAt = new Date().toISOString();
+    const promptPlan = createPromptPlan({
+      selectedAgents: settings.selectedAgents,
+      customAgents,
+      conversationId: activeSession.id,
+      turnId,
+      workspacePath: activeSession.workspacePath,
+      userMessage: trimmed,
+      includePromptEnhancements: settings.promptEnhancementsEnabled,
+      includePlatformPrompt: activeSession.id === DRAFT_SESSION_ID || activeSession.turns.length === 0,
+      currentTime: updatedAt,
+    });
 
     if (activeSession.id === DRAFT_SESSION_ID) {
       pendingFirstPromptRef.current = {
-        prompt: trimmed,
-        agents,
+        userMessage: trimmed,
+        selectedAgents: settings.selectedAgents,
+        includePromptEnhancements: settings.promptEnhancementsEnabled,
         turnId,
         createdAt: updatedAt,
       };
 
-      if (!sendSocket({ type: 'conversation.create', agents })) {
+      if (!sendSocket({ type: 'conversation.create', agents: promptPlan.agents })) {
         pendingFirstPromptRef.current = null;
         setConnectionError(`无法创建会话：${settings.wsUrl} 未连接。`);
       }
@@ -204,7 +261,12 @@ export default function App() {
 
     setSessions((current) => current.map((session) =>
       session.id === activeSession.id
-        ? appendUserTurn(session, trimmed, agents, turnId, updatedAt)
+        ? appendUserTurn(session, trimmed, promptPlan.agents, turnId, updatedAt, {
+            agents: promptPlan.agents,
+            prompt: promptPlan.prompt,
+            userPrompt: trimmed,
+            agentSnapshots: promptPlan.agentSnapshots,
+          })
         : session,
     ));
 
@@ -212,8 +274,10 @@ export default function App() {
       type: 'prompt',
       conversationId: activeSession.id,
       turnId,
-      agents,
-      prompt: trimmed,
+      agents: promptPlan.agents,
+      prompt: promptPlan.prompt,
+      userPrompt: trimmed,
+      agentSnapshots: promptPlan.agentSnapshots,
       mode: 'parallel',
       approveAll: settings.toolApprovalMode === 'allow-all',
       denyAll: settings.toolApprovalMode === 'deny-all',
@@ -271,13 +335,34 @@ export default function App() {
       const createdSession = createSessionFromEvent(event);
       const pendingFirstPrompt = pendingFirstPromptRef.current;
       pendingFirstPromptRef.current = null;
+      const pendingPromptPlan = pendingFirstPrompt
+        ? createPromptPlan({
+            selectedAgents: pendingFirstPrompt.selectedAgents,
+            customAgents,
+            conversationId: createdSession.id,
+            turnId: pendingFirstPrompt.turnId,
+            workspacePath: createdSession.workspacePath,
+            userMessage: pendingFirstPrompt.userMessage,
+            includePromptEnhancements: pendingFirstPrompt.includePromptEnhancements,
+            includePlatformPrompt: true,
+            currentTime: pendingFirstPrompt.createdAt,
+          })
+        : undefined;
       const session = pendingFirstPrompt
         ? appendUserTurn(
             createdSession,
-            pendingFirstPrompt.prompt,
-            pendingFirstPrompt.agents,
+            pendingFirstPrompt.userMessage,
+            pendingPromptPlan?.agents || [],
             pendingFirstPrompt.turnId,
             pendingFirstPrompt.createdAt,
+            pendingPromptPlan
+              ? {
+                  agents: pendingPromptPlan.agents,
+                  prompt: pendingPromptPlan.prompt,
+                  userPrompt: pendingFirstPrompt.userMessage,
+                  agentSnapshots: pendingPromptPlan.agentSnapshots,
+                }
+              : undefined,
           )
         : createdSession;
 
@@ -290,8 +375,10 @@ export default function App() {
           type: 'prompt',
           conversationId: session.id,
           turnId: pendingFirstPrompt.turnId,
-          agents: pendingFirstPrompt.agents,
-          prompt: pendingFirstPrompt.prompt,
+          agents: pendingPromptPlan?.agents || [],
+          prompt: pendingPromptPlan?.prompt || pendingFirstPrompt.userMessage,
+          userPrompt: pendingFirstPrompt.userMessage,
+          agentSnapshots: pendingPromptPlan?.agentSnapshots || [],
           mode: 'parallel',
           approveAll: settings.toolApprovalMode === 'allow-all',
           denyAll: settings.toolApprovalMode === 'deny-all',
@@ -353,7 +440,7 @@ export default function App() {
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
       <LeftSidebar
-        sessions={sessions}
+        sessions={activeSessions}
         activeSessionId={activeSession?.id || ''}
         settings={settings}
         customAgents={customAgents}
@@ -362,7 +449,8 @@ export default function App() {
         onNewSession={newSession}
         onOpenSessions={openSessions}
         onSelectSession={selectSession}
-        onDeleteSession={deleteSession}
+        onArchiveSession={archiveSession}
+        onToggleSessionPinned={toggleSessionPinned}
         onOpenSettings={() => setMainView('settings')}
         onOpenAgents={() => setMainView('agents')}
         onSelectAgent={selectAgent}
@@ -372,7 +460,10 @@ export default function App() {
       {mainView === 'settings' ? (
         <SettingsPage
           settings={settings}
+          archivedSessions={archivedSessions}
           onSettingsChange={updateSettings}
+          onRestoreSession={restoreSession}
+          onDeleteSession={deleteSession}
         />
       ) : mainView === 'agents' ? (
         <AgentsPage
@@ -387,6 +478,7 @@ export default function App() {
         <ChatArea
           session={activeSession}
           settings={settings}
+          customAgents={customAgents}
           connectionStatus={connectionStatus}
           connectionError={connectionError}
           onSendPrompt={sendPrompt}
@@ -394,6 +486,7 @@ export default function App() {
           onPermissionResponse={respondToPermission}
           onSettingsChange={updateSettings}
           onCreateSession={newSession}
+          onSelectAgent={selectAgent}
           debugMode={settings.debugMode}
           rightPanelOpen={rightPanelOpen}
           onToggleRightPanel={() => setRightPanelOpen((open) => !open)}
@@ -455,6 +548,7 @@ function appendUserTurn(
   agents: string[],
   turnId: string,
   createdAt: string,
+  backendPrompt?: BackendPromptDebug,
 ): ChatSession {
   return {
     ...session,
@@ -466,6 +560,7 @@ function appendUserTurn(
       {
         id: turnId,
         userMessage,
+        backendPrompt,
         runs: [],
         createdAt,
       },
@@ -509,9 +604,23 @@ function dedupeSessions(sessions: ChatSession[]) {
   });
 }
 
-function resolveRuntimeAgents(selectedAgents: string[], customAgents: CustomAgent[]) {
-  const selected = selectedAgents.length > 0 ? [selectedAgents[0]] : ['codex'];
-  const customAgentById = new Map(customAgents.map((agent) => [agent.id, agent]));
-  const runtimeAgents = selected.map((agentId) => customAgentById.get(agentId)?.baseAgentId || agentId);
-  return [runtimeAgents[0] || 'codex'];
+function orderSessions(sessions: ChatSession[]) {
+  return [...sessions].sort((left, right) => {
+    if (left.pinnedAt && right.pinnedAt) {
+      return new Date(right.pinnedAt).getTime() - new Date(left.pinnedAt).getTime();
+    }
+    if (left.pinnedAt) return -1;
+    if (right.pinnedAt) return 1;
+    return new Date(right.updatedAt).getTime() - new Date(left.updatedAt).getTime();
+  });
+}
+
+function orderArchivedSessions(sessions: ChatSession[]) {
+  return sessions
+    .filter((session) => session.archivedAt)
+    .sort((left, right) => {
+      const leftTime = new Date(left.archivedAt || left.updatedAt).getTime();
+      const rightTime = new Date(right.archivedAt || right.updatedAt).getTime();
+      return rightTime - leftTime;
+    });
 }

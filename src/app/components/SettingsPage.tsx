@@ -1,6 +1,7 @@
-import { Check, Settings, ShieldCheck, ShieldX, Sparkles } from 'lucide-react';
+import { Archive, Check, RotateCcw, Settings, ShieldCheck, ShieldX, Sparkles, Trash2 } from 'lucide-react';
 import { AGENTS } from '../agenthub';
-import type { SettingsState } from '../types';
+import { formatConversationTime } from '../time';
+import type { ChatSession, SettingsState } from '../types';
 import {
   Select,
   SelectContent,
@@ -13,12 +14,18 @@ import { BaseAgentLogo } from './BaseAgentLogo';
 
 type SettingsPageProps = {
   settings: SettingsState;
+  archivedSessions: ChatSession[];
   onSettingsChange: (patch: Partial<SettingsState>) => void;
+  onRestoreSession: (sessionId: string) => void;
+  onDeleteSession: (sessionId: string) => void;
 };
 
 export function SettingsPage({
   settings,
+  archivedSessions,
   onSettingsChange,
+  onRestoreSession,
+  onDeleteSession,
 }: SettingsPageProps) {
   function selectDefaultAgent(agentId: string) {
     onSettingsChange({ selectedAgents: [agentId] });
@@ -127,6 +134,61 @@ export function SettingsPage({
               onCheckedChange={(checked) => onSettingsChange({ debugMode: checked })}
               aria-label="调试模式"
             />
+          </section>
+
+          <section className="rounded-xl border border-border bg-card p-4">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div>
+                <div className="mb-1 flex items-center gap-2">
+                  <Archive className="h-4 w-4 text-muted-foreground" />
+                  <h3 className="text-sm font-semibold">已归档会话</h3>
+                </div>
+                <p className="text-sm text-muted-foreground">恢复归档会话，或从本地记录中彻底删除。</p>
+              </div>
+              <span className="rounded bg-muted px-2 py-1 text-xs text-muted-foreground">
+                {archivedSessions.length}
+              </span>
+            </div>
+
+            {archivedSessions.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-border px-3 py-4 text-sm text-muted-foreground">
+                暂无已归档会话。
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {archivedSessions.map((session) => (
+                  <div
+                    key={session.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium">{session.title}</div>
+                      <div className="mt-0.5 text-xs text-muted-foreground">
+                        归档于 {formatConversationTime(session.archivedAt || session.updatedAt)}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onRestoreSession(session.id)}
+                        className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium hover:bg-accent"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        恢复
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteSession(session.id)}
+                        className="flex items-center gap-1.5 rounded-md border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        彻底删除
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
         </div>
       </div>

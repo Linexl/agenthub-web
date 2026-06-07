@@ -70,8 +70,16 @@ export type AgentRunView = {
 export type LocalTurn = {
   id: string;
   userMessage: string;
+  backendPrompt?: BackendPromptDebug;
   runs: AgentRunView[];
   createdAt: string;
+};
+
+export type BackendPromptDebug = {
+  agents: string[];
+  prompt: string;
+  userPrompt: string;
+  agentSnapshots: AgentPromptSnapshot[];
 };
 
 export type ChatSession = {
@@ -82,6 +90,8 @@ export type ChatSession = {
   agents: ConversationAgent[];
   createdAt: string;
   updatedAt: string;
+  pinnedAt?: string;
+  archivedAt?: string;
   turns: LocalTurn[];
   files?: WorkspaceFile[];
   filesUpdatedAt?: string;
@@ -108,6 +118,24 @@ export type AgentOption = {
   builtIn?: boolean;
 };
 
+export type AgentPromptSnapshot = {
+  agentId: string;
+  baseAgentId: string;
+  name: string;
+  provider?: AgentOption['provider'];
+  runtime?: string;
+  finalSystemPrompt: string;
+  finalPrompt: string;
+  promptParts: {
+    platform: string;
+    everyTurn: string;
+    customAgent: string;
+    userMessage: string;
+  };
+  enabledTools: string[];
+  permissionBoundary?: AgentOption['permissionBoundary'];
+};
+
 export type AgentSelection =
   | { type: 'base'; id: string }
   | { type: 'custom'; id: string };
@@ -130,5 +158,6 @@ export type SettingsState = {
   wsUrl: string;
   selectedAgents: string[];
   toolApprovalMode: 'allow-all' | 'deny-all';
+  promptEnhancementsEnabled: boolean;
   debugMode: boolean;
 };
