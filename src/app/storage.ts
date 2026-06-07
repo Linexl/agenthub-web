@@ -1,0 +1,245 @@
+import { AGENTS } from './agenthub';
+import type { AgentRunView, ChatSession, CustomAgent, LocalTurn, SettingsState } from './types';
+
+const SESSIONS_KEY = 'agenthub.sessions.v2';
+const SETTINGS_KEY = 'agenthub.settings.v2';
+const CUSTOM_AGENTS_KEY = 'agenthub.customAgents.v1';
+const LEGACY_SESSIONS_KEY = 'agenthub.sessions.v1';
+
+export const defaultSettings: SettingsState = {
+  wsUrl: 'ws://127.0.0.1:8765',
+  selectedAgents: ['codex'],
+  toolApprovalMode: 'allow-all',
+  debugMode: false,
+};
+
+export function loadSessions(): ChatSession[] {
+  try {
+    const raw = localStorage.getItem(SESSIONS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.map(normalizeSession).filter(Boolean) : [];
+    }
+
+    const legacy = localStorage.getItem(LEGACY_SESSIONS_KEY);
+    if (!legacy) return [];
+    const parsedLegacy = JSON.parse(legacy);
+    return Array.isArray(parsedLegacy) ? parsedLegacy.map(normalizeSession).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSessions(sessions: ChatSession[]) {
+  localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions.slice(0, 100)));
+}
+
+export function loadSettings(): SettingsState {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return defaultSettings;
+    return normalizeSettings(JSON.parse(raw));
+  } catch {
+    return defaultSettings;
+  }
+}
+
+export function saveSettings(settings: SettingsState) {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(normalizeSettings(settings)));
+}
+
+export function loadCustomAgents(): CustomAgent[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_AGENTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(normalizeCustomAgent).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomAgents(agents: CustomAgent[]) {
+  localStorage.setItem(CUSTOM_AGENTS_KEY, JSON.stringify(agents.map(normalizeCustomAgent).filter(Boolean)));
+}
+
+function normalizeSettings(value: Partial<SettingsState> & { approveAll?: unknown; denyAll?: unknown }): SettingsState {
+  const selectedAgents = Array.isArray(value.selectedAgents)
+    ? value.selectedAgents
+        .filter((agent): agent is string => typeof agent === 'string' && agent.trim().length > 0)
+        .map(normalizeAgentId)
+        .filter((agent) => AGENTS.some((baseAgent) => baseAgent.id === agent))
+    : [];
+  const toolApprovalMode =
+    value.toolApprovalMode === 'allow-all' || value.toolApprovalMode === 'deny-all'
+      ? value.toolApprovalMode
+      : value.denyAll === true
+        ? 'deny-all'
+        : defaultSettings.toolApprovalMode;
+
+  return {
+    ...defaultSettings,
+    ...value,
+    selectedAgents: selectedAgents.length > 0 ? [selectedAgents[0]] : defaultSettings.selectedAgents,
+    toolApprovalMode,
+    debugMode: Boolean(value.debugMode),
+  };
+}
+
+function normalizeSession(value: unknown): ChatSession {
+  const record = asRecord(value);
+  const timestamp = typeof record?.createdAt === 'string' ? record.createdAt : new Date().toISOString();
+  const id = typeof record?.id === 'string' ? record.id : '';
+
+  return {
+    id,
+    title: typeof record?.title === 'string' ? record.title : '新会话',
+    workspaceName:
+      typeof record?.workspaceName === 'string'
+        ? record.workspaceName
+        : typeof record?.id === 'string'
+          ? record.id
+          : '',
+    workspacePath: typeof record?.workspacePath === 'string' ? record.workspacePath : '',
+    agents: Array.isArray(record?.agents)
+      ? record.agents.flatMap((agentValue) => {
+          const agent = asRecord(agentValue);
+          if (!agent || typeof agent.agent !== 'string') return [];
+          return {
+            agent: agent.agent,
+            status:
+              agent.status === 'running' || agent.status === 'error' || agent.status === 'idle'
+                ? agent.status
+                : 'unknown',
+          };
+        })
+      : typeof record?.agent === 'string'
+        ? [{ agent: record.agent, status: 'unknown' }]
+        : [],
+    createdAt: timestamp,
+    updatedAt: typeof record?.updatedAt === 'string' ? record.updatedAt : timestamp,
+    turns: Array.isArray(record?.turns) ? record.turns.map(normalizeTurn).filter(Boolean) : [],
+    files: Array.isArray(record?.files) ? record.files.map(normalizeWorkspaceFile).filter(Boolean) : [],
+    filesUpdatedAt: typeof record?.filesUpdatedAt === 'string' ? record.filesUpdatedAt : undefined,
+    filesTruncated: Boolean(record?.filesTruncated),
+  };
+}
+
+function normalizeCustomAgent(value: unknown): CustomAgent | null {
+  const record = asRecord(value);
+  if (!record || typeof record.id !== 'string' || typeof record.baseAgentId !== 'string') return null;
+  const baseAgentId = normalizeAgentId(record.baseAgentId);
+  const baseAgent = AGENTS.find((agent) => agent.id === baseAgentId) || AGENTS[0];
+  const availableTools = baseAgent.availableTools || [];
+  const enabledTools = Array.isArray(record.enabledTools)
+    ? record.enabledTools.filter((tool): tool is string => typeof tool === 'string' && availableTools.includes(tool))
+    : baseAgent.defaultTools || [];
+  const timestamp = typeof record.createdAt === 'string' ? record.createdAt : new Date().toISOString();
+
+  return {
+    id: record.id,
+    baseAgentId: baseAgent.id,
+    name: typeof record.name === 'string' && record.name.trim() ? record.name : `${baseAgent.name} 自定义 Agent`,
+    description: typeof record.description === 'string' ? record.description : '',
+    avatarIcon: typeof record.avatarIcon === 'string' ? record.avatarIcon : 'sparkles',
+    avatarColor: typeof record.avatarColor === 'string' ? record.avatarColor : 'from-blue-500 to-purple-600',
+    systemPrompt: typeof record.systemPrompt === 'string' ? record.systemPrompt : '',
+    enabledTools: enabledTools.length > 0 ? enabledTools : baseAgent.defaultTools || [],
+    defaultSelected: Boolean(record.defaultSelected),
+    createdAt: timestamp,
+    updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : timestamp,
+  };
+}
+
+function normalizeWorkspaceFile(value: unknown) {
+  const record = asRecord(value);
+  if (!record || typeof record.path !== 'string' || typeof record.name !== 'string') return null;
+  return {
+    path: record.path,
+    name: record.name,
+    size: typeof record.size === 'number' ? record.size : 0,
+    updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : undefined,
+  };
+}
+
+function normalizeTurn(value: unknown): LocalTurn {
+  const record = asRecord(value);
+  const timestamp = typeof record?.createdAt === 'string' ? record.createdAt : new Date().toISOString();
+
+  return {
+    id: typeof record?.id === 'string' ? record.id : '',
+    userMessage: typeof record?.userMessage === 'string' ? record.userMessage : '',
+    runs: Array.isArray(record?.runs) ? record.runs.map(normalizeRun).filter(Boolean) : [],
+    createdAt: timestamp,
+  };
+}
+
+function normalizeRun(value: unknown): AgentRunView {
+  const record = asRecord(value);
+  const timestamp = typeof record?.createdAt === 'string' ? record.createdAt : new Date().toISOString();
+
+  return {
+    runId: typeof record?.runId === 'string' ? record.runId : '',
+    agent: typeof record?.agent === 'string' ? record.agent : 'agent',
+    content: typeof record?.content === 'string' ? record.content : '',
+    thoughtContent: typeof record?.thoughtContent === 'string' ? record.thoughtContent : '',
+    events: Array.isArray(record?.events) ? record.events : [],
+    permissions: Array.isArray(record?.permissions)
+      ? record.permissions.flatMap((value) => {
+          const permission = asRecord(value);
+          const request = asRecord(permission?.request);
+          if (!permission || !request || typeof request.requestId !== 'string') return [];
+          return {
+            request: {
+              requestId: request.requestId,
+              title: typeof request.title === 'string' ? request.title : 'Permission request',
+              description: typeof request.description === 'string' ? request.description : undefined,
+              toolName: typeof request.toolName === 'string' ? request.toolName : undefined,
+              command: typeof request.command === 'string' ? request.command : undefined,
+              path: typeof request.path === 'string' ? request.path : undefined,
+              expiresAt: typeof request.expiresAt === 'string' ? request.expiresAt : undefined,
+              risk:
+                request.risk === 'low' || request.risk === 'medium' || request.risk === 'high'
+                  ? request.risk
+                  : 'medium',
+              options: Array.isArray(request.options)
+                ? request.options.filter((option) => {
+                    const optionRecord = asRecord(option);
+                    return optionRecord?.id === 'approve' || optionRecord?.id === 'deny';
+                  })
+                : [
+                    { id: 'approve', label: '允许' },
+                    { id: 'deny', label: '拒绝' },
+                  ],
+            },
+            resolution: asRecord(permission.resolution),
+            status:
+              permission.status === 'pending' ||
+              permission.status === 'approved' ||
+              permission.status === 'denied'
+                ? permission.status
+                : 'pending',
+          };
+        })
+      : [],
+    status:
+      record?.status === 'running' ||
+      record?.status === 'done' ||
+      record?.status === 'error' ||
+      record?.status === 'cancelled'
+        ? record.status
+        : 'done',
+    createdAt: timestamp,
+    updatedAt: typeof record?.updatedAt === 'string' ? record.updatedAt : timestamp,
+  };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function normalizeAgentId(agentId: string) {
+  return agentId === 'gemini' ? 'opencode' : agentId;
+}

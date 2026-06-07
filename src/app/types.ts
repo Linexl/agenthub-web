@@ -1,0 +1,134 @@
+export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected' | 'error';
+
+export type RunStatus = 'running' | 'done' | 'error' | 'cancelled';
+
+export type ProxyEvent = {
+  type: string;
+  conversationId?: string;
+  turnId?: string;
+  runId?: string;
+  agent?: string;
+  workspacePath?: string;
+  payload?: unknown;
+  text?: string;
+  content?: string;
+  message?: string;
+  error?: string;
+  exitCode?: number | null;
+  signal?: string | null;
+  permission?: PermissionRequest | PermissionResolution;
+  files?: WorkspaceFile[];
+  truncated?: boolean;
+  [key: string]: unknown;
+};
+
+export type PermissionDecision = 'approve' | 'deny';
+
+export type PermissionRequest = {
+  requestId: string;
+  title: string;
+  description?: string;
+  toolName?: string;
+  command?: string;
+  path?: string;
+  risk?: 'low' | 'medium' | 'high';
+  expiresAt?: string;
+  options: Array<{ id: PermissionDecision; label: string }>;
+};
+
+export type PermissionResolution = {
+  requestId: string;
+  decision: PermissionDecision;
+  resolvedAt: string;
+  message?: string;
+  auto?: boolean;
+};
+
+export type PermissionReview = {
+  request: PermissionRequest;
+  resolution?: PermissionResolution;
+  status: 'pending' | 'approved' | 'denied';
+};
+
+export type ConversationAgent = {
+  agent: string;
+  status: 'idle' | 'running' | 'error' | 'unknown';
+};
+
+export type AgentRunView = {
+  runId: string;
+  agent: string;
+  content: string;
+  thoughtContent: string;
+  events: ProxyEvent[];
+  permissions: PermissionReview[];
+  status: RunStatus;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type LocalTurn = {
+  id: string;
+  userMessage: string;
+  runs: AgentRunView[];
+  createdAt: string;
+};
+
+export type ChatSession = {
+  id: string;
+  title: string;
+  workspaceName: string;
+  workspacePath?: string;
+  agents: ConversationAgent[];
+  createdAt: string;
+  updatedAt: string;
+  turns: LocalTurn[];
+  files?: WorkspaceFile[];
+  filesUpdatedAt?: string;
+  filesTruncated?: boolean;
+};
+
+export type WorkspaceFile = {
+  path: string;
+  name: string;
+  size: number;
+  updatedAt?: string;
+};
+
+export type AgentOption = {
+  id: string;
+  name: string;
+  description: string;
+  provider?: 'codex' | 'claude' | 'opencode' | 'openai' | 'local';
+  runtime?: string;
+  defaultSystemPrompt?: string;
+  availableTools?: string[];
+  defaultTools?: string[];
+  permissionBoundary?: 'read-only' | 'workspace-write' | 'full-access';
+  builtIn?: boolean;
+};
+
+export type AgentSelection =
+  | { type: 'base'; id: string }
+  | { type: 'custom'; id: string };
+
+export type CustomAgent = {
+  id: string;
+  baseAgentId: string;
+  name: string;
+  description: string;
+  avatarIcon: string;
+  avatarColor: string;
+  systemPrompt: string;
+  enabledTools: string[];
+  defaultSelected: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SettingsState = {
+  wsUrl: string;
+  selectedAgents: string[];
+  toolApprovalMode: 'allow-all' | 'deny-all';
+  debugMode: boolean;
+};
