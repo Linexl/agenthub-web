@@ -307,10 +307,8 @@ export function ChatArea({
     }
 
     if (event.key === 'Delete') {
-      const mention = findMentionForDelete(prompt, start, mentionableAgents);
-      if (!mention) return false;
+      if (!isCursorBeforeMention(prompt, start, mentionableAgents)) return false;
       event.preventDefault();
-      replacePromptRange(mention.start, mention.end, '');
       return true;
     }
 
@@ -1090,7 +1088,7 @@ function renderMentionPieces(text: string, agents: MentionableAgent[]) {
     piece.agent ? (
       <span
         key={`${piece.text}-${index}`}
-        className="rounded bg-[linear-gradient(90deg,transparent_0_2px,rgb(239_246_255)_2px_calc(100%-2px),transparent_calc(100%-2px))] font-medium text-blue-700 ring-1 ring-inset ring-blue-200"
+        className="font-medium text-blue-700 [background:linear-gradient(90deg,transparent_0_0.45em,rgb(239_246_255)_0.45em_calc(100%_-_0.45em),transparent_calc(100%_-_0.45em))]"
       >
         {piece.text}
       </span>
@@ -1172,8 +1170,8 @@ function findMentionForBackspace(text: string, cursor: number, agents: Mentionab
   return findMentionRanges(text, agents).find((range) => cursor > range.start && cursor <= range.end);
 }
 
-function findMentionForDelete(text: string, cursor: number, agents: MentionableAgent[]) {
-  return findMentionRanges(text, agents).find((range) => cursor >= range.start && cursor < range.end);
+function isCursorBeforeMention(text: string, cursor: number, agents: MentionableAgent[]) {
+  return findMentionRanges(text, agents).some((range) => cursor >= range.start && cursor < range.end);
 }
 
 function normalizeSelectionAroundMentions(
@@ -1229,13 +1227,12 @@ function getMentionNavigationCursor(
 
 function findMentionAt(text: string, start: number, agents: MentionableAgent[]) {
   if (text[start] !== '@') return undefined;
-  if (!isMentionBoundary(text[start - 1])) return undefined;
 
   for (const agent of agents) {
     const mentionText = `@${agent.name}`;
     if (!text.startsWith(mentionText, start)) continue;
     const nextChar = text[start + mentionText.length];
-    if (nextChar && /[\w-]/.test(nextChar)) continue;
+    if (nextChar && /[A-Za-z0-9_-]/.test(nextChar)) continue;
     return {
       agent,
       end: start + mentionText.length,
