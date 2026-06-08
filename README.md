@@ -6,7 +6,7 @@ AgentHub Web 是 AgentHub 的本地前端工作台，提供会话列表、聊天
 
 ```powershell
 npm install
-npm.cmd run dev -- --host 127.0.0.1
+npm run dev -- --host 127.0.0.1
 ```
 
 默认访问地址：
@@ -24,8 +24,8 @@ ws://127.0.0.1:8765
 ## 常用命令
 
 ```powershell
-npm.cmd run dev
-npm.cmd run build
+npm run dev
+npm run build
 ```
 
 ## 文档
