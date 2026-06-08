@@ -197,6 +197,8 @@ export type GroupChatContext = {
 
 export type OrchestratorSettings = {
   baseAgentId: string;
+  avatarIcon: string;
+  avatarColor: string;
   systemPrompt: string;
   maxDispatchRounds: number;
   maxDispatchesPerAgent: number;
@@ -215,6 +217,7 @@ export type OrchestratorOutput = {
 };
 
 export type AgentSelection =
+  | { type: 'orchestrator' }
   | { type: 'base'; id: string }
   | { type: 'custom'; id: string };
 

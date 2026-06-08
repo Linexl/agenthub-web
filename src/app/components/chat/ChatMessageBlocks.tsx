@@ -6,7 +6,7 @@ import {
   FileText,
   ShieldAlert,
 } from 'lucide-react';
-import { AGENTS, eventLabel, eventText, resolveAgentIdentity } from '../../agenthub';
+import { AGENTS, ORCHESTRATOR_AGENT_ID, eventLabel, eventText, resolveAgentIdentity } from '../../agenthub';
 import { formatConversationTime, formatElapsedTime } from '../../time';
 import { BaseAgentLogo } from '../BaseAgentLogo';
 import { CustomAgentAvatar } from '../AgentAvatar';
@@ -25,6 +25,7 @@ import type {
   ChatAttachment,
   CustomAgent,
   LocalTurn,
+  OrchestratorSettings,
   PermissionDecision,
   PermissionReview,
 } from '../../types';
@@ -91,7 +92,27 @@ export function resolveRunAgentIdentity({
   });
 }
 
-function RunAgentAvatar({ identity }: { identity: RunAgentIdentity }) {
+function RunAgentAvatar({
+  identity,
+  isOrchestrator,
+  orchestratorAvatar,
+}: {
+  identity: RunAgentIdentity;
+  isOrchestrator?: boolean;
+  orchestratorAvatar?: Pick<OrchestratorSettings, 'avatarIcon' | 'avatarColor'>;
+}) {
+  if (isOrchestrator && orchestratorAvatar) {
+    return (
+      <CustomAgentAvatar
+        agent={{
+          name: 'Orchestrator',
+          avatarIcon: orchestratorAvatar.avatarIcon,
+          avatarColor: orchestratorAvatar.avatarColor,
+        }}
+      />
+    );
+  }
+
   if (identity.customAgent) {
     return <CustomAgentAvatar agent={identity.customAgent} />;
   }
@@ -289,6 +310,7 @@ export function RunBlock({
   customAgents,
   debugMode,
   conversationId,
+  orchestratorAvatar,
   onReadArtifact,
 }: {
   run: AgentRunView;
@@ -296,6 +318,7 @@ export function RunBlock({
   customAgents: CustomAgent[];
   debugMode: boolean;
   conversationId: string;
+  orchestratorAvatar?: Pick<OrchestratorSettings, 'avatarIcon' | 'avatarColor'>;
   onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
 }) {
   const hasThought = Boolean(run.thoughtContent.trim());
@@ -318,6 +341,7 @@ export function RunBlock({
   const displayContent =
     parsedArtifactResult.content || errorText || (run.status === 'running' ? '等待 Agent 输出...' : '没有文本输出。');
   const identity = resolveRunAgentIdentity({ agent: run.agent, backendPrompt, customAgents });
+  const isOrchestratorRun = run.agent === ORCHESTRATOR_AGENT_ID || identity.name === 'Orchestrator';
   const promptSnapshot = findRunPromptSnapshot(run, backendPrompt);
   const artifacts = parsedArtifactResult.artifacts;
   const [previewArtifact, setPreviewArtifact] = useState<ParsedArtifact | null>(null);
@@ -363,14 +387,21 @@ export function RunBlock({
     <div className="relative" ref={agentInfoRef}>
       <button
         type="button"
-        onClick={() => setAgentInfoOpen((open) => !open)}
-        className="absolute -left-11 top-0 h-8 w-8 rounded-lg outline-none ring-offset-background transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        disabled={isOrchestratorRun}
+        onClick={() => {
+          if (!isOrchestratorRun) setAgentInfoOpen((open) => !open);
+        }}
+        className="absolute -left-11 top-0 h-8 w-8 rounded-lg outline-none ring-offset-background transition-transform enabled:hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-default"
         aria-label={`${identity.name} 详情`}
         title={`${identity.name} 详情`}
       >
-        <RunAgentAvatar identity={identity} />
+        <RunAgentAvatar
+          identity={identity}
+          isOrchestrator={isOrchestratorRun}
+          orchestratorAvatar={orchestratorAvatar}
+        />
       </button>
-      {agentInfoOpen ? <AgentInfoCard identity={identity} /> : null}
+      {agentInfoOpen && !isOrchestratorRun ? <AgentInfoCard identity={identity} /> : null}
       <div className="min-w-0 w-fit max-w-full">
         <div className="mb-2 flex items-center gap-2">
           <span className="text-sm font-medium">{identity.name}</span>
@@ -441,8 +472,10 @@ function PromptDebugText({ title, content }: { title: string; content: string })
 
 export function UserTurnBlock({
   turn,
+  orchestratorAvatar,
 }: {
   turn: LocalTurn;
+  orchestratorAvatar?: Pick<OrchestratorSettings, 'avatarIcon' | 'avatarColor'>;
 }) {
   if (turn.kind === 'orchestrator' || turn.kind === 'system') {
     return (
@@ -456,9 +489,21 @@ export function UserTurnBlock({
             <span className="text-xs text-muted-foreground">{formatConversationTime(turn.createdAt)}</span>
           </div>
         </div>
-        <div className="absolute -left-11 top-0 flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500">
-          <Bot className="h-4 w-4 text-white" />
-        </div>
+        {turn.kind === 'orchestrator' && orchestratorAvatar ? (
+          <CustomAgentAvatar
+            agent={{
+              name: 'Orchestrator',
+              avatarIcon: orchestratorAvatar.avatarIcon,
+              avatarColor: orchestratorAvatar.avatarColor,
+            }}
+            className="absolute -left-11 top-0 h-8 w-8 rounded-lg"
+            iconClassName="h-4 w-4 text-white"
+          />
+        ) : (
+          <div className="absolute -left-11 top-0 flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500">
+            <Bot className="h-4 w-4 text-white" />
+          </div>
+        )}
       </div>
     );
   }

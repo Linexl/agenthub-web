@@ -60,9 +60,7 @@ export default function App() {
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
   const [connectionError, setConnectionError] = useState('');
   const [mainView, setMainView] = useState<'chat' | 'agents' | 'settings'>('chat');
-  const [agentSelection, setAgentSelection] = useState<AgentSelection>(() => (
-    customAgents[0] ? { type: 'custom', id: customAgents[0].id } : { type: 'base', id: 'codex' }
-  ));
+  const [agentSelection, setAgentSelection] = useState<AgentSelection>({ type: 'orchestrator' });
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const eventSourcesRef = useRef(new Map<string, EventSource>());
   const sessionsRef = useRef(sessions);

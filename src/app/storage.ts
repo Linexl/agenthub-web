@@ -23,6 +23,8 @@ export const defaultSettings: SettingsState = {
   debugMode: false,
   orchestrator: {
     baseAgentId: 'codex',
+    avatarIcon: 'messages',
+    avatarColor: 'from-indigo-500 to-blue-600',
     systemPrompt: DEFAULT_ORCHESTRATOR_SYSTEM_PROMPT,
     maxDispatchRounds: 3,
     maxDispatchesPerAgent: 3,
@@ -128,6 +130,12 @@ function normalizeOrchestratorSettings(value: unknown): SettingsState['orchestra
   );
   return {
     baseAgentId,
+    avatarIcon: typeof record?.avatarIcon === 'string' && record.avatarIcon.trim()
+      ? record.avatarIcon
+      : defaultSettings.orchestrator.avatarIcon,
+    avatarColor: typeof record?.avatarColor === 'string' && record.avatarColor.trim()
+      ? record.avatarColor
+      : defaultSettings.orchestrator.avatarColor,
     systemPrompt:
       typeof record?.systemPrompt === 'string' && record.systemPrompt.trim()
         ? record.systemPrompt

@@ -21,6 +21,7 @@ import {
   countConversationAgents,
   ConversationAgentSummary,
   filterVisibleConversationAgents,
+  ORCHESTRATOR_AGENT_ID,
   summarizeConversationAgents,
 } from '../agenthub';
 import {
@@ -593,6 +594,7 @@ export function ChatArea({
                     emptyText="当前没有运行中的 Agent"
                     summaryText={`当前对话共有 ${agentCounts.active} 个运行中 agent`}
                     onSelectAgent={onSelectAgent}
+                    orchestratorAvatar={settings.orchestrator}
                   >
                     <span className="inline-flex h-6 cursor-default items-center rounded px-1 py-0.5 hover:bg-muted">
                       {agentCounts.active} active
@@ -646,7 +648,12 @@ export function ChatArea({
                 (turn.kind === 'orchestrator' && !turn.userMessage && !turn.dispatches?.length);
               return (
                 <section key={turn.id} className="space-y-3 px-11">
-                  {hideUserTurn ? null : <UserTurnBlock turn={turn} />}
+                  {hideUserTurn ? null : (
+                    <UserTurnBlock
+                      turn={turn}
+                      orchestratorAvatar={settings.orchestrator}
+                    />
+                  )}
                   <div className="space-y-3">
                     {turn.kind === 'orchestrator' || turn.kind === 'system' || turn.targetAgentIds?.length === 0 ? null : turn.runs.length === 0 ? (
                       <div className="relative">
@@ -676,6 +683,7 @@ export function ChatArea({
                           customAgents={customAgents}
                           debugMode={debugMode}
                           conversationId={session.id}
+                          orchestratorAvatar={settings.orchestrator}
                           onReadArtifact={onReadArtifact}
                         />
                       ))
@@ -891,12 +899,14 @@ function AgentListHoverCard({
   emptyText,
   summaryText,
   onSelectAgent,
+  orchestratorAvatar,
   children,
 }: {
   agents: ConversationAgentSummary[];
   emptyText: string;
   summaryText: string;
   onSelectAgent: (selection: AgentSelection) => void;
+  orchestratorAvatar?: Pick<SettingsState['orchestrator'], 'avatarIcon' | 'avatarColor'>;
   children: ReactNode;
 }) {
   return (
@@ -916,7 +926,7 @@ function AgentListHoverCard({
                   onClick={() => onSelectAgent(selectionForConversationAgent(agent))}
                   className="flex h-10 w-full items-center gap-2 rounded-md px-2 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
                 >
-                  <AgentListAvatar agent={agent} />
+                  <AgentListAvatar agent={agent} orchestratorAvatar={orchestratorAvatar} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">{agent.name}</div>
                     {agent.active ? (
@@ -991,6 +1001,7 @@ function AgentMentionAvatar({ agent }: { agent: MentionableAgent }) {
 }
 
 function selectionForConversationAgent(agent: ConversationAgentSummary): AgentSelection {
+  if (agent.id === ORCHESTRATOR_AGENT_ID) return { type: 'orchestrator' };
   return agent.customAgent
     ? { type: 'custom', id: agent.id }
     : { type: 'base', id: agent.baseAgentId || agent.id };
@@ -998,13 +1009,29 @@ function selectionForConversationAgent(agent: ConversationAgentSummary): AgentSe
 
 function AgentListAvatar({
   agent,
+  orchestratorAvatar,
   className = 'h-7 w-7 rounded-md',
   iconClassName = 'h-3.5 w-3.5 text-white',
 }: {
   agent: ConversationAgentSummary;
+  orchestratorAvatar?: Pick<SettingsState['orchestrator'], 'avatarIcon' | 'avatarColor'>;
   className?: string;
   iconClassName?: string;
 }) {
+  if (agent.id === ORCHESTRATOR_AGENT_ID && orchestratorAvatar) {
+    return (
+      <CustomAgentAvatar
+        agent={{
+          name: 'Orchestrator',
+          avatarIcon: orchestratorAvatar.avatarIcon,
+          avatarColor: orchestratorAvatar.avatarColor,
+        }}
+        className={className}
+        iconClassName={iconClassName}
+      />
+    );
+  }
+
   if (agent.customAgent) {
     return (
       <CustomAgentAvatar

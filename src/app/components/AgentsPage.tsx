@@ -64,6 +64,12 @@ function permissionLabel(permission?: AgentOption['permissionBoundary']) {
   return '只读';
 }
 
+type AvatarConfig = {
+  name: string;
+  avatarIcon: string;
+  avatarColor: string;
+};
+
 export function AgentsPage({
   settings,
   customAgents,
@@ -72,12 +78,13 @@ export function AgentsPage({
   onSelectionChange,
   onSettingsChange,
 }: AgentsPageProps) {
+  const selectedOrchestrator = selection.type === 'orchestrator';
   const selectedCustomAgent = selection.type === 'custom'
     ? customAgents.find((agent) => agent.id === selection.id)
     : undefined;
   const selectedBaseAgent = selection.type === 'base'
     ? findBaseAgent(selection.id)
-    : findBaseAgent(selectedCustomAgent?.baseAgentId || AGENTS[0].id);
+    : findBaseAgent(selectedCustomAgent?.baseAgentId || settings.orchestrator.baseAgentId || AGENTS[0].id);
   const selectedAgentName = selectedCustomAgent?.name || selectedBaseAgent.name;
   const selectedAgentDescription = selectedCustomAgent?.description || selectedBaseAgent.description;
   const selectedTools = selectedCustomAgent?.enabledTools || selectedBaseAgent.defaultTools || [];
@@ -96,7 +103,7 @@ export function AgentsPage({
     onSettingsChange({ selectedAgents: [agentId] });
   }
 
-  function createCustomAgent(baseAgentId = selectedBaseAgent.id) {
+  function createCustomAgent(baseAgentId = selectedOrchestrator ? AGENTS[0].id : selectedBaseAgent.id) {
     const baseAgent = findBaseAgent(baseAgentId);
     const timestamp = new Date().toISOString();
     const agent: CustomAgent = {
@@ -152,6 +159,15 @@ export function AgentsPage({
     onSelectionChange(next[0] ? { type: 'custom', id: next[0].id } : { type: 'base', id: AGENTS[0].id });
   }
 
+  function patchOrchestrator(patch: Partial<SettingsState['orchestrator']>) {
+    onSettingsChange({
+      orchestrator: {
+        ...settings.orchestrator,
+        ...patch,
+      },
+    });
+  }
+
   return (
     <main className="flex h-screen min-w-0 flex-1 flex-col bg-background">
       <header className="flex h-16 shrink-0 items-center justify-between border-b border-border px-6">
@@ -175,10 +191,20 @@ export function AgentsPage({
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_320px] gap-6 overflow-hidden px-6 py-6">
+      <div className={`grid min-h-0 flex-1 gap-6 overflow-hidden px-6 py-6 ${
+        selectedOrchestrator ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_320px]'
+      }`}
+      >
         <section className="min-h-0 overflow-auto">
           <div className="mx-auto max-w-4xl space-y-4">
-            <div className="rounded-xl border border-border bg-card p-4">
+            {selectedOrchestrator ? (
+              <OrchestratorConfigPanel
+                settings={settings}
+                onPatch={patchOrchestrator}
+              />
+            ) : (
+              <>
+                <div className="rounded-xl border border-border bg-card p-4">
               <div className="mb-4 flex items-start justify-between gap-4">
                 <div className="flex min-w-0 items-center gap-3">
                   {selectedCustomAgent ? (
@@ -346,9 +372,12 @@ export function AgentsPage({
                 </div>
               </div>
             ) : null}
+              </>
+            )}
           </div>
         </section>
 
+        {selectedOrchestrator ? null : (
         <aside className="min-h-0 overflow-auto">
           <div className="rounded-xl border border-border bg-card p-4">
             <div className="mb-4">
@@ -414,9 +443,104 @@ export function AgentsPage({
             ) : null}
           </div>
         </aside>
+        )}
       </div>
     </main>
   );
+}
+
+function OrchestratorConfigPanel({
+  settings,
+  onPatch,
+}: {
+  settings: SettingsState;
+  onPatch: (patch: Partial<SettingsState['orchestrator']>) => void;
+}) {
+  const orchestratorAvatar = {
+    name: 'Orchestrator',
+    avatarIcon: settings.orchestrator.avatarIcon,
+    avatarColor: settings.orchestrator.avatarColor,
+  };
+
+  return (
+    <div className="rounded-xl border border-border bg-card p-4">
+      <div className="mb-4 flex items-start gap-3">
+        <AvatarPicker agent={orchestratorAvatar} onPatch={onPatch} />
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h3 className="truncate text-lg font-semibold">Orchestrator</h3>
+            <span className="rounded bg-muted px-2 py-0.5 text-xs text-muted-foreground">内置调度</span>
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">配置群聊模式下的调度 Agent 和防无限调度限制。</p>
+        </div>
+      </div>
+
+      <div className="grid gap-4">
+        <label className="block">
+          <span className="mb-1 block text-xs text-muted-foreground">基础 Agent</span>
+          <Select
+            value={settings.orchestrator.baseAgentId}
+            onValueChange={(value) => onPatch({ baseAgentId: value })}
+          >
+            <SelectTrigger className="!h-14 bg-input-background py-2" aria-label="Orchestrator 基础 Agent">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {AGENTS.map((agent) => (
+                <SelectItem key={agent.id} value={agent.id} className="py-2.5">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <BaseAgentLogo agentId={agent.id} className="h-7 w-7 rounded-md" />
+                    <span className="flex min-w-0 flex-col items-start leading-relaxed">
+                      <span className="font-medium">{agent.name}</span>
+                      <span className="line-clamp-1 text-xs text-muted-foreground">{agent.description}</span>
+                    </span>
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs text-muted-foreground">System Prompt</span>
+          <AutoGrowTextarea
+            value={settings.orchestrator.systemPrompt}
+            onChange={(value) => onPatch({ systemPrompt: value })}
+            minRows={7}
+          />
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block">
+            <span className="mb-1 block text-xs text-muted-foreground">最大调度轮数</span>
+            <input
+              type="number"
+              min={1}
+              max={8}
+              value={settings.orchestrator.maxDispatchRounds}
+              onChange={(event) => onPatch({ maxDispatchRounds: clampSettingNumber(event.target.value, 1, 8) })}
+              className="h-10 w-full rounded-lg border border-border bg-input-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs text-muted-foreground">同 Agent 最大调度次数</span>
+            <input
+              type="number"
+              min={1}
+              max={8}
+              value={settings.orchestrator.maxDispatchesPerAgent}
+              onChange={(event) => onPatch({ maxDispatchesPerAgent: clampSettingNumber(event.target.value, 1, 8) })}
+              className="h-10 w-full rounded-lg border border-border bg-input-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
+            />
+          </label>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function clampSettingNumber(value: string, min: number, max: number) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return min;
+  return Math.min(max, Math.max(min, Math.round(parsed)));
 }
 
 function AutoGrowTextarea({
@@ -463,8 +587,8 @@ function AvatarPicker({
   agent,
   onPatch,
 }: {
-  agent: CustomAgent;
-  onPatch: (patch: Partial<CustomAgent>) => void;
+  agent: AvatarConfig;
+  onPatch: (patch: Pick<Partial<AvatarConfig>, 'avatarIcon' | 'avatarColor'>) => void;
 }) {
   const PreviewIcon = getCustomAgentAvatarIcon(agent.avatarIcon);
 

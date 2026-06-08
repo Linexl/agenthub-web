@@ -127,95 +127,6 @@ export function SettingsPage({
             </Select>
           </section>
 
-          <section className="rounded-xl border border-border bg-card p-4">
-            <div>
-              <h3 className="text-sm font-semibold">Orchestrator</h3>
-              <p className="mt-1 text-sm text-muted-foreground">配置群聊模式下的调度 Agent 和防无限调度限制。</p>
-            </div>
-            <div className="mt-4 grid gap-4">
-              <label className="block">
-                <span className="mb-1 block text-xs text-muted-foreground">基础 Agent</span>
-                <Select
-                  value={settings.orchestrator.baseAgentId}
-                  onValueChange={(value) =>
-                    onSettingsChange({
-                      orchestrator: {
-                        ...settings.orchestrator,
-                        baseAgentId: value,
-                      },
-                    })
-                  }
-                >
-                  <SelectTrigger className="h-10 w-[220px] rounded-lg bg-input-background" aria-label="Orchestrator 基础 Agent">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {AGENTS.map((agent) => (
-                      <SelectItem key={agent.id} value={agent.id}>
-                        <BaseAgentLogo agentId={agent.id} className="h-5 w-5 rounded" />
-                        <span>{agent.name}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-xs text-muted-foreground">System Prompt</span>
-                <textarea
-                  value={settings.orchestrator.systemPrompt}
-                  onChange={(event) =>
-                    onSettingsChange({
-                      orchestrator: {
-                        ...settings.orchestrator,
-                        systemPrompt: event.target.value,
-                      },
-                    })
-                  }
-                  rows={7}
-                  className="w-full resize-y rounded-lg border border-border bg-input-background px-3 py-2 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-ring"
-                />
-              </label>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block">
-                  <span className="mb-1 block text-xs text-muted-foreground">最大调度轮数</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={8}
-                    value={settings.orchestrator.maxDispatchRounds}
-                    onChange={(event) =>
-                      onSettingsChange({
-                        orchestrator: {
-                          ...settings.orchestrator,
-                          maxDispatchRounds: clampSettingNumber(event.target.value, 1, 8),
-                        },
-                      })
-                    }
-                    className="h-10 w-full rounded-lg border border-border bg-input-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-xs text-muted-foreground">同 Agent 最大调度次数</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={8}
-                    value={settings.orchestrator.maxDispatchesPerAgent}
-                    onChange={(event) =>
-                      onSettingsChange({
-                        orchestrator: {
-                          ...settings.orchestrator,
-                          maxDispatchesPerAgent: clampSettingNumber(event.target.value, 1, 8),
-                        },
-                      })
-                    }
-                    className="h-10 w-full rounded-lg border border-border bg-input-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </label>
-              </div>
-            </div>
-          </section>
-
           <section className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3">
             <div>
               <div className="mb-1 flex items-center gap-2">
@@ -289,10 +200,4 @@ export function SettingsPage({
       </div>
     </main>
   );
-}
-
-function clampSettingNumber(value: string, min: number, max: number) {
-  const parsed = Number.parseInt(value, 10);
-  if (!Number.isFinite(parsed)) return min;
-  return Math.max(min, Math.min(max, parsed));
 }
