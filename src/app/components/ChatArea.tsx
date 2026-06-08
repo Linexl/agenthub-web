@@ -706,7 +706,7 @@ export function ChatArea({
       <div
         ref={messagesScrollRef}
         onScroll={handleMessagesScroll}
-        className="min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable]"
+        className="chat-scrollbar min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable]"
       >
         <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6">
           {!session ? (
