@@ -104,7 +104,7 @@ function MessageActions({
   }
 
   return (
-    <div className="absolute bottom-0 right-0 z-10 flex items-center gap-1 rounded-md border border-border bg-background/95 p-1 shadow-sm opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+    <div className="absolute bottom-0 right-0 z-10 flex items-center gap-1 opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100">
       <button
         type="button"
         onClick={copyMessage}
