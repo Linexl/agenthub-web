@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, KeyboardEvent, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, KeyboardEvent, ReactNode, forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AtSign,
   Bot,
@@ -155,6 +155,7 @@ export function ChatArea({
   const [draftTitle, setDraftTitle] = useState('');
   const messagesScrollRef = useRef<HTMLDivElement | null>(null);
   const promptTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const promptHighlightRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const attachmentDraftsRef = useRef<AttachmentDraft[]>([]);
   const previousSessionIdRef = useRef<string | undefined>();
@@ -188,10 +189,6 @@ export function ChatArea({
     [conversationAgents],
   );
   const mentionableAgents = useMemo(() => allMentionableAgents(customAgents), [customAgents]);
-  const mentionedAgents = useMemo(
-    () => mentionedAgentIds.flatMap((id) => mentionableAgents.find((agent) => agent.id === id) || []),
-    [mentionableAgents, mentionedAgentIds],
-  );
   const availableMentionAgents = useMemo(
     () => mentionableAgents.filter((agent) => !mentionedAgentIds.includes(agent.id)),
     [mentionableAgents, mentionedAgentIds],
@@ -214,6 +211,10 @@ export function ChatArea({
   useEffect(() => {
     attachmentDraftsRef.current = attachmentDrafts;
   }, [attachmentDrafts]);
+
+  useEffect(() => {
+    setMentionedAgentIds(extractMentionedAgentIds(prompt, mentionableAgents));
+  }, [mentionableAgents, prompt]);
 
   useEffect(() => {
     return () => {
@@ -253,7 +254,7 @@ export function ChatArea({
   function sendCurrentPrompt() {
     if (!canSend) return;
     const turnId = uploadTurnIdRef.current || undefined;
-    onSendPrompt(prompt, uploadedAttachments, turnId, mentionedAgentIds);
+    onSendPrompt(prompt, uploadedAttachments, turnId, extractMentionedAgentIds(prompt, mentionableAgents));
     attachmentDrafts.forEach((item) => {
       if (item.objectUrl) URL.revokeObjectURL(item.objectUrl);
     });
@@ -289,15 +290,22 @@ export function ChatArea({
     }
   }
 
-  function addMention(agent: MentionableAgent) {
-    setMentionedAgentIds((current) => current.includes(agent.id) ? current : [...current, agent.id]);
-    setMentionPickerOpen(false);
-    setPrompt((current) => removeActiveMentionTrigger(current, promptTextareaRef.current?.selectionStart ?? current.length));
-    requestAnimationFrame(() => promptTextareaRef.current?.focus());
+  function handlePromptScroll() {
+    if (!promptHighlightRef.current || !promptTextareaRef.current) return;
+    promptHighlightRef.current.scrollTop = promptTextareaRef.current.scrollTop;
+    promptHighlightRef.current.scrollLeft = promptTextareaRef.current.scrollLeft;
   }
 
-  function removeMention(agentId: string) {
-    setMentionedAgentIds((current) => current.filter((id) => id !== agentId));
+  function addMention(agent: MentionableAgent) {
+    setMentionPickerOpen(false);
+    const cursor = promptTextareaRef.current?.selectionStart ?? prompt.length;
+    const nextPrompt = replaceActiveMentionTrigger(prompt, cursor, agent.name);
+    const nextCursorPosition = calculateMentionCursor(prompt, cursor, agent.name);
+    setPrompt(nextPrompt);
+    requestAnimationFrame(() => {
+      promptTextareaRef.current?.focus();
+      promptTextareaRef.current?.setSelectionRange(nextCursorPosition, nextCursorPosition);
+    });
   }
 
   function insertEmoji(emoji: string) {
@@ -618,35 +626,18 @@ export function ChatArea({
               </div>
             </div>
           ) : null}
-          <textarea
-            ref={promptTextareaRef}
-            value={prompt}
-            onChange={handlePromptChange}
-            onKeyDown={handlePromptKeyDown}
-            placeholder={session ? '输入消息，使用 @ 提及 Agent' : '请先创建会话。'}
-            className="min-h-[96px] w-full resize-none bg-transparent px-4 py-3 text-sm outline-none"
-          />
-          {mentionedAgents.length > 0 ? (
-            <div className="flex flex-wrap gap-2 border-t border-border px-4 py-2">
-              {mentionedAgents.map((agent) => (
-                <span
-                  key={agent.id}
-                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2 text-xs font-medium text-blue-700"
-                >
-                  <span className="truncate">@{agent.name}</span>
-                  <button
-                    type="button"
-                    onClick={() => removeMention(agent.id)}
-                    className="rounded p-0.5 hover:bg-blue-100"
-                    aria-label={`移除 ${agent.name}`}
-                    title="移除"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          ) : null}
+          <div className="relative min-h-[96px]">
+            <MentionHighlight ref={promptHighlightRef} prompt={prompt} agents={mentionableAgents} />
+            <textarea
+              ref={promptTextareaRef}
+              value={prompt}
+              onChange={handlePromptChange}
+              onKeyDown={handlePromptKeyDown}
+              onScroll={handlePromptScroll}
+              placeholder={session ? '输入消息，使用 @ 提及 Agent' : '请先创建会话。'}
+              className="relative z-10 min-h-[96px] w-full resize-none bg-transparent px-4 py-3 text-sm text-transparent caret-foreground outline-none placeholder:text-muted-foreground"
+            />
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-2">
             <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
               <div className="flex items-center gap-2">
@@ -1006,14 +997,120 @@ function formatFileSize(size: number) {
   return `${size} B`;
 }
 
-function isMentionTrigger(text: string, cursor: number) {
-  const beforeCursor = text.slice(0, cursor);
-  return /(^|\s)@$/.test(beforeCursor);
+const MentionHighlight = forwardRef<HTMLDivElement, { prompt: string; agents: MentionableAgent[] }>(
+  function MentionHighlight({ prompt, agents }, ref) {
+    return (
+      <div
+        ref={ref}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0 overflow-hidden whitespace-pre-wrap break-words px-4 py-3 text-sm text-foreground"
+      >
+        {renderMentionPieces(prompt, agents)}
+      </div>
+    );
+  },
+);
+
+function renderMentionPieces(text: string, agents: MentionableAgent[]) {
+  const pieces = splitMentionPieces(text, agents);
+  if (pieces.length === 0) return null;
+
+  return pieces.map((piece, index) => (
+    piece.agent ? (
+      <span
+        key={`${piece.text}-${index}`}
+        className="rounded bg-blue-50 font-medium text-blue-700 ring-1 ring-blue-200"
+      >
+        {piece.text}
+      </span>
+    ) : (
+      <span key={`${piece.text}-${index}`}>{piece.text}</span>
+    )
+  ));
 }
 
-function removeActiveMentionTrigger(text: string, cursor: number) {
+function splitMentionPieces(text: string, agents: MentionableAgent[]) {
+  const sortedAgents = [...agents].sort((left, right) => right.name.length - left.name.length);
+  const pieces: Array<{ text: string; agent?: MentionableAgent }> = [];
+  let cursor = 0;
+
+  while (cursor < text.length) {
+    const match = findMentionAt(text, cursor, sortedAgents);
+    if (!match) {
+      const nextCursor = cursor + 1;
+      const previous = pieces[pieces.length - 1];
+      const textSlice = text.slice(cursor, nextCursor);
+      if (previous && !previous.agent) {
+        previous.text += textSlice;
+      } else {
+        pieces.push({ text: textSlice });
+      }
+      cursor = nextCursor;
+      continue;
+    }
+
+    pieces.push({ text: text.slice(cursor, match.end), agent: match.agent });
+    cursor = match.end;
+  }
+
+  return pieces;
+}
+
+function extractMentionedAgentIds(text: string, agents: MentionableAgent[]) {
+  const sortedAgents = [...agents].sort((left, right) => right.name.length - left.name.length);
+  const ids = new Set<string>();
+  let cursor = 0;
+
+  while (cursor < text.length) {
+    const match = findMentionAt(text, cursor, sortedAgents);
+    if (match) {
+      ids.add(match.agent.id);
+      cursor = match.end;
+    } else {
+      cursor += 1;
+    }
+  }
+
+  return Array.from(ids);
+}
+
+function findMentionAt(text: string, start: number, agents: MentionableAgent[]) {
+  if (text[start] !== '@') return undefined;
+  if (!isMentionBoundary(text[start - 1])) return undefined;
+
+  for (const agent of agents) {
+    const mentionText = `@${agent.name}`;
+    if (!text.startsWith(mentionText, start)) continue;
+    const nextChar = text[start + mentionText.length];
+    if (nextChar && /[\w-]/.test(nextChar)) continue;
+    return {
+      agent,
+      end: start + mentionText.length,
+    };
+  }
+
+  return undefined;
+}
+
+function isMentionTrigger(text: string, cursor: number) {
+  const beforeCursor = text.slice(0, cursor);
+  return beforeCursor.endsWith('@') && isMentionBoundary(beforeCursor[beforeCursor.length - 2]);
+}
+
+function replaceActiveMentionTrigger(text: string, cursor: number, agentName: string) {
   const beforeCursor = text.slice(0, cursor);
   const afterCursor = text.slice(cursor);
-  const nextBeforeCursor = beforeCursor.replace(/(^|\s)@$/, '$1');
+  const prefix = beforeCursor.slice(0, -1);
+  const nextBeforeCursor = `${prefix}@${agentName}`;
   return `${nextBeforeCursor}${afterCursor}`;
+}
+
+function calculateMentionCursor(text: string, cursor: number, agentName: string) {
+  const beforeCursor = text.slice(0, cursor);
+  if (!beforeCursor.endsWith('@') || !isMentionBoundary(beforeCursor[beforeCursor.length - 2])) return cursor;
+  return beforeCursor.length - 1 + agentName.length + 1;
+}
+
+function isMentionBoundary(char: string | undefined) {
+  return !char || /\s|[，。！？、；：,.!?;:()[\]{}"'`]/.test(char);
 }
