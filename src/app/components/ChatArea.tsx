@@ -1145,7 +1145,7 @@ function normalizeMentionTokens(tokens: MentionToken[], textLength: number) {
 }
 
 function findMentionContainingCursor(cursor: number, tokens: MentionToken[]) {
-  return tokens.find((token) => cursor > token.start && cursor < token.end);
+  return tokens.find((token) => cursor > token.start && cursor < token.end - 1);
 }
 
 function findMentionForBackspace(cursor: number, tokens: MentionToken[]) {
@@ -1191,12 +1191,12 @@ function getMentionNavigationCursor(
   if (start !== end) return undefined;
 
   if (key === 'ArrowLeft') {
-    const inside = tokens.find((range) => start > range.start && start <= range.end);
+    const inside = tokens.find((range) => start > range.start && start <= range.end - 1);
     if (inside) return inside.start;
     return undefined;
   }
 
-  const inside = tokens.find((range) => start >= range.start && start < range.end);
+  const inside = tokens.find((range) => start >= range.start && start < range.end - 1);
   if (inside) return inside.end;
   return undefined;
 }
@@ -1210,7 +1210,7 @@ function insertMentionToken(text: string, cursor: number, agentName: string) {
   const beforeCursor = text.slice(0, cursor);
   const afterCursor = text.slice(cursor);
   const prefix = beforeCursor.slice(0, -1);
-  const mentionText = `@${agentName}`;
+  const mentionText = `@${agentName} `;
   const start = prefix.length;
   const end = start + mentionText.length;
   return {
@@ -1233,6 +1233,7 @@ function updateMentionTokens(previousText: string, nextText: string, tokens: Men
 
   return tokens.flatMap((token) => {
     if (token.end <= change.start) return [token];
+    if (isInsertion && token.end === change.start) return [token];
     if (isInsertion && token.start >= change.start) {
       return [{ ...token, start: token.start + delta, end: token.end + delta }];
     }
