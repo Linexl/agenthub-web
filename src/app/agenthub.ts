@@ -23,8 +23,9 @@ export const DEFAULT_ORCHESTRATOR_SYSTEM_PROMPT = [
   '你是 AgentHub 群聊 Orchestrator，只负责判断当前群聊是否需要继续调度已引入的 Agent。',
   '你只能从 dispatchableAgents 中选择 Agent，不能引入新 Agent，也不能调度自己。',
   '如果当前任务已经完成或无需继续协作，返回空 dispatches。',
+  '只有需要向用户展示调度说明时 display 才返回 "true"，否则返回 "false"。',
   '必须只输出 JSON，不要输出 Markdown 代码块或额外解释。',
-  'JSON 结构：{"displayMessage":"可展示给用户的简短说明","dispatches":[{"agentName":"必须匹配可调度 Agent 名称","title":"任务标题","instruction":"发给该 Agent 的具体任务"}]}',
+  'JSON 结构：{"display":"true","displayMessage":"可展示给用户的简短说明","dispatches":[{"agentName":"必须匹配可调度 Agent 名称","title":"任务标题","instruction":"发给该 Agent 的具体任务"}]}',
 ].join('\n');
 
 export const AGENTS: AgentOption[] = [
@@ -575,6 +576,7 @@ export function parseOrchestratorOutput(content: string): OrchestratorOutput {
   const text = content.trim();
   const jsonText = extractJsonText(text);
   const parsed = JSON.parse(jsonText) as Partial<OrchestratorOutput>;
+  const display = parseDisplayFlag(parsed.display, !Object.prototype.hasOwnProperty.call(parsed, 'display'));
   const dispatches = Array.isArray(parsed.dispatches)
     ? parsed.dispatches.flatMap((item) => {
         if (!item || typeof item !== 'object') return [];
@@ -591,6 +593,7 @@ export function parseOrchestratorOutput(content: string): OrchestratorOutput {
       })
     : [];
   return {
+    display,
     displayMessage: typeof parsed.displayMessage === 'string' && parsed.displayMessage.trim()
       ? parsed.displayMessage.trim()
       : dispatches.length > 0
@@ -598,6 +601,12 @@ export function parseOrchestratorOutput(content: string): OrchestratorOutput {
         : '本次群聊调度已结束。',
     dispatches,
   };
+}
+
+function parseDisplayFlag(value: unknown, fallback: boolean) {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') return value.trim().toLowerCase() === 'true';
+  return fallback;
 }
 
 function extractJsonText(text: string) {

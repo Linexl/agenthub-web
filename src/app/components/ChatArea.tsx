@@ -636,7 +636,9 @@ export function ChatArea({
             </div>
           ) : (
             session.turns.map((turn) => {
-              const hideUserTurn = turn.kind === 'dispatch' && !turn.userMessage && !turn.attachments?.length;
+              const hideUserTurn =
+                (turn.kind === 'dispatch' && !turn.userMessage && !turn.attachments?.length) ||
+                (turn.kind === 'orchestrator' && !turn.userMessage && !turn.dispatches?.length);
               return (
                 <section key={turn.id} className="space-y-3 px-11">
                   {hideUserTurn ? null : <UserTurnBlock turn={turn} />}

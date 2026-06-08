@@ -209,6 +209,7 @@ export type OrchestratorDispatch = {
 };
 
 export type OrchestratorOutput = {
+  display: boolean;
   displayMessage: string;
   dispatches: OrchestratorDispatch[];
 };

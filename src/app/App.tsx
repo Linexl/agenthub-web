@@ -515,7 +515,7 @@ export default function App() {
 
     setSessions((current) => current.map((item) =>
       item.id === conversationId
-        ? appendUserTurn(item, 'Orchestrator 正在判断是否需要继续调度。', [ORCHESTRATOR_AGENT_ID], turnId, updatedAt, {
+        ? appendUserTurn(item, '', [ORCHESTRATOR_AGENT_ID], turnId, updatedAt, {
             agents: promptPlan.agents,
             prompt: promptPlan.prompt,
             userPrompt: promptPlan.agentSnapshots[0]?.promptParts.userMessage || '',
@@ -546,7 +546,7 @@ export default function App() {
       });
       openTurnStream(conversationId, turnId, response.streamUrl, { parseOrchestratorAfterDone: true });
     } catch (error) {
-      appendConversationError(conversationId, turnId, error instanceof Error ? error.message : String(error));
+      appendSystemTurn(conversationId, `Orchestrator 调度请求失败：${error instanceof Error ? error.message : String(error)}`, originTurnId, dispatchRound);
     }
   }
 
@@ -587,7 +587,9 @@ export default function App() {
       ? `${output.displayMessage}\n\n已忽略 ${ignoredCount} 个不在当前群聊可调度范围或超过次数限制的调度项。`
       : output.displayMessage;
 
-    appendOrchestratorDisplay(conversationId, orchestratorTurnId, displayMessage, validDispatches.map((item) => item.dispatch));
+    if (output.display) {
+      appendOrchestratorDisplay(conversationId, orchestratorTurnId, displayMessage, validDispatches.map((item) => item.dispatch));
+    }
     if (validDispatches.length === 0) return;
     await runDispatchTurn(conversationId, originTurnId, dispatchRound, validDispatches);
   }
