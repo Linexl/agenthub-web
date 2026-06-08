@@ -411,7 +411,6 @@ export function ChatArea({
           </div>
           <div className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
             <div className="flex items-center gap-1">
-              <div className={`h-2 w-2 rounded-full ${connected ? 'bg-green-500' : 'bg-red-500'}`} />
               {singleConversationAgent ? (
                 <AgentListHoverCard
                   agents={conversationAgents}
@@ -419,13 +418,19 @@ export function ChatArea({
                   summaryText={`当前对话 Agent：${singleConversationAgent.name}`}
                   onSelectAgent={onSelectAgent}
                 >
-                  <span className="flex cursor-default items-center gap-1.5 rounded px-1 py-0.5 hover:bg-muted">
+                  <button
+                    type="button"
+                    onClick={() => onSelectAgent(singleConversationAgent.customAgent ? { type: 'custom', id: singleConversationAgent.id } : { type: 'base', id: singleConversationAgent.baseAgentId || singleConversationAgent.id })}
+                    className="flex max-w-48 items-center gap-1.5 rounded px-1 py-0.5 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label={`打开 ${singleConversationAgent.name} 设置`}
+                  >
                     <AgentListAvatar agent={singleConversationAgent} className="h-4 w-4 rounded" iconClassName="h-2.5 w-2.5 text-white" />
                     <span className="max-w-40 truncate">{singleConversationAgent.name}</span>
-                  </span>
+                  </button>
                 </AgentListHoverCard>
               ) : (
                 <>
+                  <div className={`h-2 w-2 rounded-full ${connected ? 'bg-green-500' : 'bg-red-500'}`} />
                   <AgentListHoverCard
                     agents={conversationAgents}
                     emptyText="当前会话暂无 Agent"
