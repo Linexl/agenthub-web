@@ -37,6 +37,39 @@ function runStatusLabel(status: AgentRunView['status']) {
   return '已完成';
 }
 
+function ToggleTime({ iso, nowMs }: { iso: string; nowMs: number }) {
+  const [expanded, setExpanded] = useState(false);
+  const label = expanded ? formatFullTime(iso) : formatRelativeTime(iso, nowMs);
+
+  return (
+    <button
+      type="button"
+      onClick={() => setExpanded((current) => !current)}
+      className="rounded-sm text-left leading-none text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      title={expanded ? '显示相对时间' : '显示完整时间'}
+    >
+      {label}
+    </button>
+  );
+}
+
+function formatFullTime(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+
+  const year = String(date.getFullYear()).slice(-2);
+  const month = pad2(date.getMonth() + 1);
+  const day = pad2(date.getDate());
+  const hour = pad2(date.getHours());
+  const minute = pad2(date.getMinutes());
+  const second = pad2(date.getSeconds());
+  return `${year}:${month}:${day} ${hour}:${minute}:${second}`;
+}
+
+function pad2(value: number) {
+  return String(value).padStart(2, '0');
+}
+
 function displayEventLabel(event: AgentRunView['events'][number]) {
   if (event.type === 'stderr') return '标准错误';
   if (event.type === 'error') return '错误';
@@ -386,11 +419,6 @@ export function RunBlock({
     };
   }, [agentInfoOpen]);
 
-  const runMeta =
-    run.status === 'running'
-      ? runStatusLabel(run.status)
-      : `${runStatusLabel(run.status)} · ${formatRelativeTime(run.updatedAt, nowMs)}`;
-
   return (
     <div className="relative" ref={agentInfoRef}>
       <button
@@ -413,7 +441,15 @@ export function RunBlock({
       <div className="min-w-0 w-fit max-w-full">
         <div className="mb-2 flex items-baseline gap-2">
           <span className="text-base font-medium leading-none">{identity.name}</span>
-          <span className="text-xs leading-none text-muted-foreground">{runMeta}</span>
+          <span className="text-xs leading-none text-muted-foreground">
+            {run.status === 'running' ? (
+              runStatusLabel(run.status)
+            ) : (
+              <>
+                {runStatusLabel(run.status)} · <ToggleTime iso={run.updatedAt} nowMs={nowMs} />
+              </>
+            )}
+          </span>
         </div>
         {debugMode && promptSnapshot ? <RunPromptDebugBlock snapshot={promptSnapshot} /> : null}
         <div className="space-y-2">
@@ -497,7 +533,7 @@ export function UserTurnBlock({
               {turn.kind === 'orchestrator' ? 'Orchestrator' : '系统'}
             </span>
             <span className="text-xs leading-none text-muted-foreground">
-              已完成 · {formatRelativeTime(turn.createdAt, nowMs)}
+              已完成 · <ToggleTime iso={turn.createdAt} nowMs={nowMs} />
             </span>
           </div>
           <div className="rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3 text-sm leading-relaxed text-card-foreground">
@@ -529,7 +565,7 @@ export function UserTurnBlock({
       <div className="ml-auto min-w-0 w-fit max-w-full">
         <div className="mb-2 flex items-center justify-end gap-2">
           <span className="text-xs text-muted-foreground">
-            {formatRelativeTime(turn.createdAt, nowMs)}
+            <ToggleTime iso={turn.createdAt} nowMs={nowMs} />
           </span>
         </div>
         <div className="rounded-2xl rounded-tr-md bg-blue-500 px-4 py-3 text-sm leading-relaxed text-white">
