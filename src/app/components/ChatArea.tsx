@@ -159,6 +159,7 @@ export function ChatArea({
   const [prompt, setPrompt] = useState('');
   const [mentionTokens, setMentionTokens] = useState<MentionToken[]>([]);
   const [mentionPickerOpen, setMentionPickerOpen] = useState(false);
+  const [mentionActiveIndex, setMentionActiveIndex] = useState(0);
   const [attachmentDrafts, setAttachmentDrafts] = useState<AttachmentDraft[]>([]);
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
@@ -258,6 +259,11 @@ export function ChatArea({
     setDraftTitle(session?.title || '');
   }, [session?.id, session?.title]);
 
+  useEffect(() => {
+    if (!mentionPickerOpen) return;
+    setMentionActiveIndex(0);
+  }, [availableMentionAgents.length, mentionPickerOpen]);
+
   function handleMessagesScroll() {
     const scrollElement = messagesScrollRef.current;
     if (!scrollElement) return;
@@ -291,10 +297,31 @@ export function ChatArea({
       return;
     }
     if (event.nativeEvent.isComposing) return;
+    if (handleMentionPickerKeyDown(event)) return;
     if (handleMentionKeyDown(event)) return;
     if (event.key !== 'Enter' || event.shiftKey) return;
     event.preventDefault();
     sendCurrentPrompt();
+  }
+
+  function handleMentionPickerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (!mentionPickerOpen || availableMentionAgents.length === 0) return false;
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter') return false;
+
+    event.preventDefault();
+    if (event.key === 'Enter') {
+      addMention(availableMentionAgents[Math.min(mentionActiveIndex, availableMentionAgents.length - 1)]);
+      return true;
+    }
+
+    const direction = event.key === 'ArrowDown' ? 1 : -1;
+    setMentionActiveIndex((current) => {
+      const next = current + direction;
+      if (next < 0) return availableMentionAgents.length - 1;
+      if (next >= availableMentionAgents.length) return 0;
+      return next;
+    });
+    return true;
   }
 
   function handleMentionKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -343,6 +370,7 @@ export function ChatArea({
     setPrompt(nextPrompt);
     const cursor = event.target.selectionStart;
     if (isMentionTrigger(nextPrompt, cursor)) {
+      setMentionActiveIndex(0);
       setMentionPickerOpen(true);
     }
   }
@@ -796,6 +824,8 @@ export function ChatArea({
                     <AgentMentionList
                       agents={availableMentionAgents}
                       selectedCount={mentionedAgentIds.length}
+                      activeIndex={mentionActiveIndex}
+                      onActiveIndexChange={setMentionActiveIndex}
                       onSelect={addMention}
                     />
                   </PopoverContent>
@@ -951,12 +981,22 @@ function AgentListHoverCard({
 function AgentMentionList({
   agents,
   selectedCount,
+  activeIndex,
+  onActiveIndexChange,
   onSelect,
 }: {
   agents: MentionableAgent[];
   selectedCount: number;
+  activeIndex: number;
+  onActiveIndexChange: (index: number) => void;
   onSelect: (agent: MentionableAgent) => void;
 }) {
+  const activeItemRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    activeItemRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex]);
+
   if (agents.length === 0) {
     return (
       <div className="px-3 py-2 text-sm text-muted-foreground">
@@ -966,18 +1006,28 @@ function AgentMentionList({
   }
 
   return (
-    <div className="max-h-72 overflow-y-auto">
-      {agents.map((agent) => (
+    <div
+      className="max-h-72 overflow-y-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      role="listbox"
+      aria-label="选择要提及的 Agent"
+    >
+      {agents.map((agent, index) => (
         <button
           key={agent.id}
+          ref={index === activeIndex ? activeItemRef : undefined}
           type="button"
+          role="option"
+          aria-selected={index === activeIndex}
+          onMouseEnter={() => onActiveIndexChange(index)}
           onClick={() => onSelect(agent)}
-          className="flex w-full items-start gap-2 rounded-md px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+          className={`flex h-12 w-full items-stretch gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none ${
+            index === activeIndex ? 'bg-accent text-accent-foreground' : ''
+          }`}
         >
           <AgentMentionAvatar agent={agent} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium">@{agent.name}</span>
-            <span className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+          <span className="flex min-w-0 flex-1 flex-col justify-center">
+            <span className="block truncate text-sm font-medium leading-5">@{agent.name}</span>
+            <span className="block truncate text-xs leading-4 text-muted-foreground">
               {agent.description}
             </span>
           </span>
@@ -992,12 +1042,12 @@ function AgentMentionAvatar({ agent }: { agent: MentionableAgent }) {
     return (
       <CustomAgentAvatar
         agent={agent.customAgent}
-        className="h-7 w-7 rounded-md"
+        className="h-full w-9 rounded-md"
         iconClassName="h-3.5 w-3.5 text-white"
       />
     );
   }
-  return <BaseAgentLogo agentId={agent.baseAgentId} className="h-7 w-7 rounded-md" />;
+  return <BaseAgentLogo agentId={agent.baseAgentId} className="h-full w-9 rounded-md" />;
 }
 
 function selectionForConversationAgent(agent: ConversationAgentSummary): AgentSelection {
