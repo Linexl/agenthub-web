@@ -91,7 +91,7 @@ function MessageActions({
   onToggleContextPin?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
-  const hoverVisibleClass = 'opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100';
+  const hoverVisibleClass = 'opacity-0 transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100';
 
   async function copyMessage() {
     if (!copyText.trim()) return;
