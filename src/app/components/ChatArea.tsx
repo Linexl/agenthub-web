@@ -165,6 +165,7 @@ export function ChatArea({
   const promptHighlightRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const attachmentDraftsRef = useRef<AttachmentDraft[]>([]);
+  const skipNextPromptSelectRef = useRef(false);
   const previousSessionIdRef = useRef<string | undefined>();
   const shouldStickToBottomRef = useRef(true);
   const uploadTurnIdRef = useRef('');
@@ -347,6 +348,10 @@ export function ChatArea({
   }
 
   function handlePromptSelect(event: SyntheticEvent<HTMLTextAreaElement>) {
+    if (skipNextPromptSelectRef.current) {
+      skipNextPromptSelectRef.current = false;
+      return;
+    }
     const textarea = event.currentTarget;
     const adjusted = normalizeSelectionAroundMentions(
       textarea.selectionStart,
@@ -378,6 +383,7 @@ export function ChatArea({
     setPrompt(nextPrompt);
     requestAnimationFrame(() => {
       promptTextareaRef.current?.focus();
+      skipNextPromptSelectRef.current = true;
       promptTextareaRef.current?.setSelectionRange(nextCursorPosition, nextCursorPosition);
     });
   }
@@ -413,6 +419,7 @@ export function ChatArea({
 
   function setPromptCursor(cursor: number) {
     promptTextareaRef.current?.focus();
+    skipNextPromptSelectRef.current = true;
     promptTextareaRef.current?.setSelectionRange(cursor, cursor);
   }
 
@@ -758,7 +765,16 @@ export function ChatArea({
                       <AtSign className="h-4 w-4" />
                     </button>
                   </PopoverTrigger>
-                  <PopoverContent align="start" side="top" sideOffset={10} className="w-72 p-1.5">
+                  <PopoverContent
+                    align="start"
+                    side="top"
+                    sideOffset={10}
+                    className="w-72 p-1.5"
+                    onCloseAutoFocus={(event) => {
+                      event.preventDefault();
+                      promptTextareaRef.current?.focus();
+                    }}
+                  >
                     <AgentMentionList
                       agents={availableMentionAgents}
                       selectedCount={mentionedAgentIds.length}
@@ -1109,7 +1125,7 @@ function renderMentionPieces(text: string, tokens: MentionToken[]) {
     piece.token ? (
       <span
         key={`${piece.text}-${index}`}
-        className="font-medium text-blue-700 [background:linear-gradient(90deg,rgb(239_246_255)_0_calc(100%_-_0.55em),transparent_calc(100%_-_0.55em))]"
+        className="rounded bg-blue-50 font-medium text-blue-700"
       >
         {piece.text}
       </span>
@@ -1145,7 +1161,7 @@ function normalizeMentionTokens(tokens: MentionToken[], textLength: number) {
 }
 
 function findMentionContainingCursor(cursor: number, tokens: MentionToken[]) {
-  return tokens.find((token) => cursor > token.start && cursor < token.end - 1);
+  return tokens.find((token) => cursor > token.start && cursor < token.end);
 }
 
 function findMentionForBackspace(cursor: number, tokens: MentionToken[]) {
@@ -1191,12 +1207,12 @@ function getMentionNavigationCursor(
   if (start !== end) return undefined;
 
   if (key === 'ArrowLeft') {
-    const inside = tokens.find((range) => start > range.start && start <= range.end - 1);
+    const inside = tokens.find((range) => start > range.start && start <= range.end);
     if (inside) return inside.start;
     return undefined;
   }
 
-  const inside = tokens.find((range) => start >= range.start && start < range.end - 1);
+  const inside = tokens.find((range) => start >= range.start && start < range.end);
   if (inside) return inside.end;
   return undefined;
 }
