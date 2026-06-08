@@ -1,5 +1,7 @@
 # Agent 体系设计与前端实现说明
 
+相关前端组件结构、会话渲染和产物预览契约见 [frontend-architecture.md](./frontend-architecture.md)。
+
 ## 目标
 
 AgentHub 将 Agent 分为基础 Agent 和自定义 Agent。基础 Agent 由平台定义能力边界；自定义 Agent 由用户基于基础 Agent 配置名称、描述、System Prompt 和工具子集。
@@ -243,3 +245,24 @@ agenthub.customAgents.v1
 - 自定义 Agent 不能新增基础 Agent 不支持的工具。
 - 自定义 Agent 先做本地个人配置，后续再支持共享和团队模板。
 - 历史会话必须保存 AgentSnapshot，而不是只保存 customAgentId。
+
+## Agent 产物输出约定
+
+当前前端通过硬规则从 Agent 回复中识别产物。Agent 如果生成了可预览文件，应在回复中单独输出一行：
+
+```text
+已生成产物：outputs/index.html
+```
+
+或：
+
+```text
+已生成产物：outputs/report.md
+```
+
+约束：
+
+- 路径必须是当前会话 workspace 内的相对路径。
+- 路径对应的就是真实产物文件，不使用 JSON 描述文件。
+- 当前只支持 `.html`、`.htm`、`.md`、`.markdown`。
+- 标记行会被前端从正文中移除，并显示为独立的产物消息气泡。

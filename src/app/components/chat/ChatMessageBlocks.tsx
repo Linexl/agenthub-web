@@ -1,0 +1,479 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bot,
+  ChevronDown,
+  ChevronRight,
+  ShieldAlert,
+} from 'lucide-react';
+import { AGENTS, eventLabel, eventText, resolveAgentIdentity } from '../../agenthub';
+import { formatConversationTime, formatElapsedTime } from '../../time';
+import { BaseAgentLogo } from '../BaseAgentLogo';
+import { CustomAgentAvatar } from '../AgentAvatar';
+import { MarkdownMessage } from './MarkdownMessage';
+import {
+  ArtifactMessageBubble,
+  ArtifactPreviewModal,
+  ParsedArtifact,
+  parseArtifactsFromText,
+} from './Artifacts';
+import type {
+  AgentRunView,
+  ArtifactContent,
+  BackendPromptDebug,
+  CustomAgent,
+  LocalTurn,
+  PermissionDecision,
+  PermissionReview,
+} from '../../types';
+
+function statusLine(status: AgentRunView['status']) {
+  if (status === 'running') return '运行中';
+  if (status === 'error') return '失败';
+  if (status === 'cancelled') return '已取消';
+  return '已完成';
+}
+
+function displayEventLabel(event: AgentRunView['events'][number]) {
+  if (event.type === 'stderr') return '标准错误';
+  if (event.type === 'error') return '错误';
+  if (event.type === 'done') return '完成';
+  if (event.type === 'cancelled') return '已取消';
+  if (event.type === 'permission.requested') return '权限请求';
+  if (event.type === 'permission.resolved') return '权限结果';
+  return eventLabel(event);
+}
+
+function riskLabel(risk: PermissionReview['request']['risk']) {
+  if (risk === 'high') return '高风险';
+  if (risk === 'low') return '低风险';
+  return '中风险';
+}
+
+function permissionStatusLabel(status: PermissionReview['status']) {
+  if (status === 'approved') return '已允许';
+  if (status === 'denied') return '已拒绝';
+  return '等待审批';
+}
+
+function secondsUntil(iso?: string) {
+  if (!iso) return null;
+  const expiresAt = new Date(iso).getTime();
+  if (Number.isNaN(expiresAt)) return null;
+  return Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+}
+
+type RunAgentIdentity = {
+  name: string;
+  baseAgentId?: string;
+  customAgent?: CustomAgent;
+};
+
+function getBaseAgent(identity: RunAgentIdentity) {
+  return identity.baseAgentId ? AGENTS.find((agent) => agent.id === identity.baseAgentId) : undefined;
+}
+
+export function resolveRunAgentIdentity({
+  agent,
+  backendPrompt,
+  customAgents,
+}: {
+  agent: string;
+  backendPrompt?: BackendPromptDebug;
+  customAgents: CustomAgent[];
+}): RunAgentIdentity {
+  return resolveAgentIdentity({
+    agent,
+    snapshots: backendPrompt?.agentSnapshots,
+    customAgents,
+  });
+}
+
+function RunAgentAvatar({ identity }: { identity: RunAgentIdentity }) {
+  if (identity.customAgent) {
+    return <CustomAgentAvatar agent={identity.customAgent} />;
+  }
+
+  if (identity.baseAgentId) {
+    return <BaseAgentLogo agentId={identity.baseAgentId} />;
+  }
+
+  return (
+    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-purple-500">
+      <Bot className="h-4 w-4 text-white" />
+    </div>
+  );
+}
+
+function AgentInfoCard({ identity }: { identity: RunAgentIdentity }) {
+  const baseAgent = getBaseAgent(identity);
+  const description =
+    identity.customAgent?.description ||
+    baseAgent?.description ||
+    '当前 Agent 暂无更多描述信息。';
+  const baseLabel = identity.customAgent && baseAgent ? baseAgent.name : '';
+
+  return (
+    <div className="absolute -left-11 top-10 z-30 w-72 overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl">
+      <div className="border-b border-border bg-muted/45 px-4 py-3">
+        <div className="flex items-center gap-3">
+          <div className="rounded-xl bg-background p-1 shadow-sm">
+            <RunAgentAvatar identity={identity} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold">{identity.name}</div>
+            {baseLabel ? (
+              <div className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="shrink-0">基于</span>
+                <span className="inline-flex min-w-0 max-w-full items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                  <span className="truncate">{baseLabel}</span>
+                </span>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+      <div className="px-4 py-3">
+        <div className="mb-2 flex items-center gap-2 text-center">
+          <span className="h-px flex-1 bg-border" />
+          <span className="shrink-0 text-xs font-semibold text-foreground">AGENT详情</span>
+          <span className="h-px flex-1 bg-border" />
+        </div>
+        <div className="rounded-lg border border-border bg-muted/35 px-3 py-2.5">
+          <div className="text-xs leading-6 text-muted-foreground">
+            {description}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function PermissionCard({
+  titlePrefix,
+  permission,
+  disabled,
+  onDecision,
+}: {
+  titlePrefix?: string;
+  permission: PermissionReview;
+  disabled: boolean;
+  onDecision: (decision: PermissionDecision) => void;
+}) {
+  const pending = permission.status === 'pending';
+  const [remainingSeconds, setRemainingSeconds] = useState(() => secondsUntil(permission.request.expiresAt));
+
+  useEffect(() => {
+    if (!pending || !permission.request.expiresAt) {
+      setRemainingSeconds(secondsUntil(permission.request.expiresAt));
+      return;
+    }
+
+    const updateRemaining = () => setRemainingSeconds(secondsUntil(permission.request.expiresAt));
+    updateRemaining();
+    const timer = window.setInterval(updateRemaining, 1000);
+    return () => window.clearInterval(timer);
+  }, [pending, permission.request.expiresAt]);
+
+  return (
+    <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-amber-950">
+      <div className="mb-2 flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-2">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+          <div className="min-w-0">
+            <div className="text-sm font-semibold">
+              {titlePrefix ? `${titlePrefix}：` : ''}
+              {permission.request.title}
+            </div>
+            {permission.request.description ? (
+              <div className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-amber-900">
+                {permission.request.description}
+              </div>
+            ) : null}
+          </div>
+        </div>
+        <span className="shrink-0 rounded-md bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800">
+          {permissionStatusLabel(permission.status)}
+        </span>
+      </div>
+
+      <div className="grid gap-2 text-xs sm:grid-cols-2">
+        <div>
+          <span className="font-medium">风险：</span>
+          {riskLabel(permission.request.risk)}
+        </div>
+        {permission.request.toolName ? (
+          <div>
+            <span className="font-medium">工具：</span>
+            {permission.request.toolName}
+          </div>
+        ) : null}
+        {permission.request.path ? (
+          <div className="break-all sm:col-span-2">
+            <span className="font-medium">路径：</span>
+            {permission.request.path}
+          </div>
+        ) : null}
+        {permission.request.command ? (
+          <div className="break-all sm:col-span-2">
+            <span className="font-medium">命令：</span>
+            <code className="rounded bg-amber-100 px-1">{permission.request.command}</code>
+          </div>
+        ) : null}
+      </div>
+
+      {permission.resolution?.message ? (
+        <div className="mt-2 text-xs text-amber-800">{permission.resolution.message}</div>
+      ) : null}
+      {pending && remainingSeconds !== null ? (
+        <div className="mt-2 text-xs font-medium text-amber-800">
+          任务已结束，等待用户操作或 {remainingSeconds} 秒后默认拒绝。
+        </div>
+      ) : null}
+
+      {pending ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onDecision('approve')}
+            className="rounded-lg bg-blue-500 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            允许
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onDecision('deny')}
+            className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-950 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            拒绝
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function RunBlock({
+  run,
+  backendPrompt,
+  customAgents,
+  debugMode,
+  conversationId,
+  onReadArtifact,
+}: {
+  run: AgentRunView;
+  backendPrompt?: BackendPromptDebug;
+  customAgents: CustomAgent[];
+  debugMode: boolean;
+  conversationId: string;
+  onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
+}) {
+  const hasThought = Boolean(run.thoughtContent.trim());
+  const hasContent = Boolean(run.content.trim());
+  const shouldAutoExpandThought = run.status === 'running' && hasThought && !hasContent;
+  const [thoughtCollapsed, setThoughtCollapsed] = useState(!shouldAutoExpandThought);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const importantEvents = run.events.filter((event) => {
+    return (
+      event.type === 'stderr' ||
+      event.type === 'error' ||
+      event.type === 'done' ||
+      event.type === 'cancelled' ||
+      event.type === 'permission.resolved'
+    );
+  });
+  const errorEvent = importantEvents.find((event) => event.type === 'error');
+  const errorText = errorEvent ? eventText(errorEvent) : '';
+  const parsedArtifactResult = useMemo(() => parseArtifactsFromText(run.content), [run.content]);
+  const displayContent =
+    parsedArtifactResult.content || errorText || (run.status === 'running' ? '等待 Agent 输出...' : '没有文本输出。');
+  const identity = resolveRunAgentIdentity({ agent: run.agent, backendPrompt, customAgents });
+  const artifacts = parsedArtifactResult.artifacts;
+  const [previewArtifact, setPreviewArtifact] = useState<ParsedArtifact | null>(null);
+  const [agentInfoOpen, setAgentInfoOpen] = useState(false);
+  const agentInfoRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setThoughtCollapsed(!shouldAutoExpandThought);
+  }, [shouldAutoExpandThought]);
+
+  useEffect(() => {
+    if (run.status !== 'running') return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [run.status]);
+
+  useEffect(() => {
+    if (!agentInfoOpen) return;
+
+    function closeOnOutsidePointer(event: PointerEvent) {
+      const root = agentInfoRef.current;
+      if (root?.contains(event.target as Node)) return;
+      setAgentInfoOpen(false);
+    }
+
+    function closeOnScroll() {
+      setAgentInfoOpen(false);
+    }
+
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    window.addEventListener('scroll', closeOnScroll, true);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+      window.removeEventListener('scroll', closeOnScroll, true);
+    };
+  }, [agentInfoOpen]);
+
+  const runMeta = run.status === 'running'
+    ? formatElapsedTime(run.createdAt, nowMs)
+    : `${statusLine(run.status)} · ${formatConversationTime(run.updatedAt)}`;
+
+  return (
+    <div className="relative" ref={agentInfoRef}>
+      <button
+        type="button"
+        onClick={() => setAgentInfoOpen((open) => !open)}
+        className="absolute -left-11 top-0 h-8 w-8 rounded-lg outline-none ring-offset-background transition-transform hover:scale-105 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        aria-label={`${identity.name} 详情`}
+        title={`${identity.name} 详情`}
+      >
+        <RunAgentAvatar identity={identity} />
+      </button>
+      {agentInfoOpen ? <AgentInfoCard identity={identity} /> : null}
+      <div className="min-w-0 w-fit max-w-full">
+        <div className="mb-2 flex items-center gap-2">
+          <span className="text-sm font-medium">{identity.name}</span>
+          <span className="text-xs text-muted-foreground">{runMeta}</span>
+        </div>
+        <div className="space-y-2">
+          <div className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card">
+            {hasThought ? (
+              <div className="border-b border-indigo-100 bg-indigo-50/70 text-indigo-950">
+                <button
+                  type="button"
+                  onClick={() => setThoughtCollapsed((current) => !current)}
+                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs font-medium"
+                >
+                  <span className="flex items-center gap-2">
+                    {thoughtCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                    思考过程
+                  </span>
+                </button>
+                {!thoughtCollapsed ? (
+                  <div className="max-h-64 overflow-auto whitespace-pre-wrap border-t border-indigo-100 bg-white/45 px-3 py-2 text-xs leading-relaxed text-slate-700">
+                    {run.thoughtContent}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <MarkdownMessage content={displayContent} />
+
+            {debugMode && importantEvents.length > 0 ? (
+              <div className="space-y-1 border-t border-border bg-muted px-3 py-2">
+                {importantEvents.map((event, index) => (
+                  <div key={`${run.runId}-${index}`} className="text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground">{displayEventLabel(event)}</span>
+                    {eventText(event) ? <span>: {eventText(event)}</span> : null}
+                    {event.type === 'done' ? <span>: 退出码 {String(event.exitCode ?? 0)}</span> : null}
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          {artifacts.length > 0 ? (
+            <ArtifactMessageBubble artifacts={artifacts} onPreview={setPreviewArtifact} />
+          ) : null}
+        </div>
+      </div>
+      <ArtifactPreviewModal
+        artifact={previewArtifact}
+        conversationId={conversationId}
+        onReadArtifact={onReadArtifact}
+        onClose={() => setPreviewArtifact(null)}
+      />
+    </div>
+  );
+}
+
+function BackendPromptDebugBlock({ backendPrompt }: { backendPrompt: BackendPromptDebug }) {
+  return (
+    <details className="mb-2 overflow-hidden rounded-lg border border-blue-200 bg-blue-50 text-left text-blue-950">
+      <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
+        发送到后端的完整 Prompt
+      </summary>
+      <div className="space-y-3 border-t border-blue-200 px-3 py-3 text-xs">
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div className="rounded bg-white/70 px-2 py-1">
+            <span className="font-medium">Agents：</span>
+            <span>{backendPrompt.agents.join(', ') || '未指定'}</span>
+          </div>
+          <div className="rounded bg-white/70 px-2 py-1">
+            <span className="font-medium">Snapshots：</span>
+            <span>{backendPrompt.agentSnapshots.length}</span>
+          </div>
+        </div>
+
+        <PromptDebugText title="prompt" content={backendPrompt.prompt} />
+        <PromptDebugText title="userPrompt" content={backendPrompt.userPrompt} />
+
+        {backendPrompt.agentSnapshots.map((snapshot) => (
+          <details key={snapshot.agentId} className="rounded border border-blue-200 bg-white/70">
+            <summary className="cursor-pointer px-2 py-1.5 font-medium">
+              {snapshot.name} ({snapshot.agentId} → {snapshot.baseAgentId})
+            </summary>
+            <div className="space-y-2 border-t border-blue-100 p-2">
+              <div className="flex flex-wrap gap-2 text-blue-900">
+                <span>Runtime: {snapshot.runtime || '未指定'}</span>
+                <span>Provider: {snapshot.provider || '未指定'}</span>
+                <span>Tools: {snapshot.enabledTools.join(', ') || '无'}</span>
+              </div>
+              <PromptDebugText title="platform" content={snapshot.promptParts.platform} />
+              <PromptDebugText title="everyTurn" content={snapshot.promptParts.everyTurn} />
+              <PromptDebugText title="customAgent" content={snapshot.promptParts.customAgent || '未配置'} />
+              <PromptDebugText title="finalSystemPrompt" content={snapshot.finalSystemPrompt} />
+              <PromptDebugText title="finalPrompt" content={snapshot.finalPrompt} />
+            </div>
+          </details>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function PromptDebugText({ title, content }: { title: string; content: string }) {
+  return (
+    <div>
+      <div className="mb-1 font-medium">{title}</div>
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded bg-white/80 p-2 font-mono text-[11px] leading-relaxed text-blue-950">
+        {content}
+      </pre>
+    </div>
+  );
+}
+
+export function UserTurnBlock({
+  turn,
+  debugMode,
+}: {
+  turn: LocalTurn;
+  debugMode: boolean;
+}) {
+  return (
+    <div className="relative">
+      <div className="ml-auto min-w-0 w-fit max-w-full">
+        {debugMode && turn.backendPrompt ? (
+          <BackendPromptDebugBlock backendPrompt={turn.backendPrompt} />
+        ) : null}
+        <div className="rounded-2xl rounded-tr-md bg-blue-500 px-4 py-3 text-sm leading-relaxed text-white">
+          <div className="whitespace-pre-wrap">{turn.userMessage}</div>
+        </div>
+        <div className="mt-1 flex items-center justify-end gap-2 px-1">
+          <span className="text-xs text-muted-foreground">{formatConversationTime(turn.createdAt)}</span>
+        </div>
+      </div>
+      <div className="absolute -right-11 top-0 h-8 w-8 rounded-full bg-gradient-to-br from-purple-400 to-pink-400" />
+    </div>
+  );
+}

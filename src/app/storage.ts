@@ -133,6 +133,9 @@ function normalizeSession(value: unknown): ChatSession {
     updatedAt: typeof record?.updatedAt === 'string' ? record.updatedAt : timestamp,
     pinnedAt: typeof record?.pinnedAt === 'string' ? record.pinnedAt : undefined,
     archivedAt: typeof record?.archivedAt === 'string' ? record.archivedAt : undefined,
+    unreadCount: typeof record?.unreadCount === 'number' && Number.isFinite(record.unreadCount)
+      ? Math.max(0, Math.floor(record.unreadCount))
+      : 0,
     turns: Array.isArray(record?.turns) ? record.turns.map(normalizeTurn).filter(Boolean) : [],
     files: Array.isArray(record?.files) ? record.files.map(normalizeWorkspaceFile).filter(Boolean) : [],
     filesUpdatedAt: typeof record?.filesUpdatedAt === 'string' ? record.filesUpdatedAt : undefined,

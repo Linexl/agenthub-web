@@ -92,6 +92,7 @@ export type ChatSession = {
   updatedAt: string;
   pinnedAt?: string;
   archivedAt?: string;
+  unreadCount?: number;
   turns: LocalTurn[];
   files?: WorkspaceFile[];
   filesUpdatedAt?: string;
@@ -103,6 +104,15 @@ export type WorkspaceFile = {
   name: string;
   size: number;
   updatedAt?: string;
+};
+
+export type ArtifactContent = {
+  path: string;
+  name: string;
+  size: number;
+  updatedAt?: string;
+  mimeType: string;
+  content: string;
 };
 
 export type AgentOption = {

@@ -52,6 +52,17 @@ export const AGENTS: AgentOption[] = [
   },
 ];
 
+export type AgentIdentity = {
+  id: string;
+  name: string;
+  baseAgentId?: string;
+  customAgent?: CustomAgent;
+};
+
+export type ConversationAgentSummary = AgentIdentity & {
+  active: boolean;
+};
+
 export function createId(prefix: string) {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
     return `${prefix}_${crypto.randomUUID().replaceAll('-', '').slice(0, 24)}`;
@@ -66,8 +77,7 @@ export function nowIso() {
 
 export function deriveTitle(prompt: string) {
   const normalized = prompt.trim().replace(/\s+/g, ' ');
-  if (!normalized) return '新会话';
-  return normalized.length > 32 ? `${normalized.slice(0, 32)}...` : normalized;
+  return normalized || '新会话';
 }
 
 export function createSessionFromEvent(event: ProxyEvent): ChatSession {
@@ -116,6 +126,91 @@ export function ensureAgent(agents: ConversationAgent[], agent: string) {
       status: 'unknown',
     },
   ];
+}
+
+export function resolveAgentIdentity({
+  agent,
+  snapshots,
+  customAgents,
+}: {
+  agent: string;
+  snapshots?: AgentPromptSnapshot[];
+  customAgents: CustomAgent[];
+}): AgentIdentity {
+  const snapshot = findAgentSnapshot(agent, snapshots);
+  const snapshotCustomAgent = snapshot
+    ? customAgents.find((customAgent) => customAgent.id === snapshot.agentId)
+    : undefined;
+  if (snapshot) {
+    return {
+      id: snapshot.agentId,
+      name: snapshotCustomAgent?.name || snapshot.name,
+      baseAgentId: snapshot.baseAgentId,
+      customAgent: snapshotCustomAgent,
+    };
+  }
+
+  const customAgent = customAgents.find((item) => item.id === agent);
+  if (customAgent) {
+    return {
+      id: customAgent.id,
+      name: customAgent.name,
+      baseAgentId: customAgent.baseAgentId,
+      customAgent,
+    };
+  }
+
+  const baseAgent = AGENTS.find((item) => item.id === agent);
+  return {
+    id: baseAgent?.id || agent,
+    name: baseAgent?.name || agent,
+    baseAgentId: baseAgent?.id,
+  };
+}
+
+export function summarizeConversationAgents(
+  session: ChatSession | undefined,
+  customAgents: CustomAgent[],
+): ConversationAgentSummary[] {
+  if (!session) return [];
+
+  const agents = new Map<string, ConversationAgentSummary>();
+  const upsertAgent = (identity: AgentIdentity, active = false) => {
+    const existing = agents.get(identity.id);
+    agents.set(identity.id, {
+      ...identity,
+      active: Boolean(existing?.active || active),
+    });
+  };
+
+  for (const turn of session.turns) {
+    const snapshots = turn.backendPrompt?.agentSnapshots;
+    for (const snapshot of snapshots || []) {
+      upsertAgent(resolveAgentIdentity({ agent: snapshot.agentId, snapshots, customAgents }));
+    }
+    for (const run of turn.runs) {
+      upsertAgent(
+        resolveAgentIdentity({ agent: run.agent, snapshots, customAgents }),
+        run.status === 'running',
+      );
+    }
+  }
+
+  if (agents.size === 0) {
+    for (const agent of session.agents) {
+      upsertAgent(resolveAgentIdentity({ agent: agent.agent, customAgents }), agent.status === 'running');
+    }
+  }
+
+  return Array.from(agents.values());
+}
+
+export function countConversationAgents(session: ChatSession | undefined, customAgents: CustomAgent[]) {
+  const agents = summarizeConversationAgents(session, customAgents);
+  return {
+    total: agents.length,
+    active: agents.filter((agent) => agent.active).length,
+  };
 }
 
 export function createPromptPlan({
@@ -234,6 +329,14 @@ function createAgentPromptSnapshot({
 
 function findBaseAgent(agentId: string): AgentOption {
   return AGENTS.find((agent) => agent.id === agentId) || AGENTS[0];
+}
+
+function findAgentSnapshot(agent: string, snapshots?: AgentPromptSnapshot[]) {
+  if (!snapshots?.length) return undefined;
+  return (
+    snapshots.find((snapshot) => snapshot.agentId === agent) ||
+    snapshots.find((snapshot) => snapshot.baseAgentId === agent)
+  );
 }
 
 function normalizeEnabledTools(baseAgent: AgentOption, customAgent?: CustomAgent) {

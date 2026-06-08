@@ -15,11 +15,10 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { AGENTS } from '../agenthub';
+import { AGENTS, summarizeConversationAgents } from '../agenthub';
 import { formatRelativeTime } from '../time';
 import type {
   AgentOption,
-  AgentPromptSnapshot,
   AgentSelection,
   ChatSession,
   ConnectionStatus,
@@ -67,54 +66,6 @@ type DragState = {
 
 function findBaseAgent(id: string): AgentOption {
   return AGENTS.find((agent) => agent.id === id) || AGENTS[0];
-}
-
-function findSessionAgentSnapshot(agentId: string, session: ChatSession) {
-  const snapshots = session.turns.flatMap((turn) => turn.backendPrompt?.agentSnapshots || []);
-  return (
-    snapshots.find((snapshot) => snapshot.agentId === agentId) ||
-    snapshots.find((snapshot) => snapshot.baseAgentId === agentId)
-  );
-}
-
-function resolveSessionAgent(
-  agentId: string,
-  session: ChatSession,
-  customAgents: CustomAgent[],
-): { name: string; baseAgentId?: string; customAgent?: CustomAgent } {
-  const snapshot = findSessionAgentSnapshot(agentId, session);
-  const customAgent = findCustomAgent(agentId, snapshot, customAgents);
-  if (customAgent) {
-    return {
-      name: customAgent.name,
-      baseAgentId: customAgent.baseAgentId,
-      customAgent,
-    };
-  }
-
-  if (snapshot) {
-    return {
-      name: snapshot.name,
-      baseAgentId: snapshot.baseAgentId,
-    };
-  }
-
-  const baseAgent = AGENTS.find((agent) => agent.id === agentId);
-  return {
-    name: baseAgent?.name || agentId,
-    baseAgentId: baseAgent?.id,
-  };
-}
-
-function findCustomAgent(
-  agentId: string,
-  snapshot: AgentPromptSnapshot | undefined,
-  customAgents: CustomAgent[],
-) {
-  return (
-    customAgents.find((agent) => agent.id === agentId) ||
-    (snapshot ? customAgents.find((agent) => agent.id === snapshot.agentId) : undefined)
-  );
 }
 
 function statusMeta(status: ConnectionStatus) {
@@ -517,8 +468,8 @@ function SessionListSection({
           emptyText ? <div className="px-3 py-2 text-sm text-muted-foreground">{emptyText}</div> : null
         ) : (
           sessions.map((session) => {
-            const agentNames = session.agents
-              .map((agent) => resolveSessionAgent(agent.agent, session, customAgents).name)
+            const agentNames = summarizeConversationAgents(session, customAgents)
+              .map((agent) => agent.name)
               .join(', ');
 
             return (
@@ -550,10 +501,19 @@ function SessionListSection({
                   <button
                     type="button"
                     onClick={() => onSelectSession(session.id)}
-                    className="min-w-0 flex-1 text-left"
+                    className="block min-w-0 flex-1 text-left"
                   >
-                    <div className="mb-1 flex items-start justify-between gap-2">
-                      <span className="line-clamp-1 flex-1 text-sm font-medium">{session.title}</span>
+                    <div className="mb-1 flex min-w-0 items-start justify-between gap-2">
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{session.title}</span>
+                      {session.unreadCount ? (
+                        <span
+                          className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-blue-500 px-1 text-[10px] font-semibold leading-none text-white"
+                          aria-label={`${session.unreadCount} 条未读消息`}
+                          title={`${session.unreadCount} 条未读消息`}
+                        >
+                          {session.unreadCount > 99 ? '99+' : session.unreadCount}
+                        </span>
+                      ) : null}
                       {session.pinnedAt ? (
                         <Pin className="h-3.5 w-3.5 shrink-0 text-blue-500" />
                       ) : null}
@@ -561,7 +521,7 @@ function SessionListSection({
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <div className="flex min-w-0 flex-1 items-center gap-1">
                         <Bot className="h-3 w-3 shrink-0" />
-                        <span className="truncate">{agentNames || '未选择 Agent'}</span>
+                        <span className="block min-w-0 truncate">{agentNames || '未选择 Agent'}</span>
                       </div>
                       <span className="shrink-0">{formatRelativeTime(session.updatedAt, nowMs)}</span>
                     </div>

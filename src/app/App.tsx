@@ -27,6 +27,7 @@ import {
 } from './storage';
 import type {
   AgentRunView,
+  ArtifactContent,
   BackendPromptDebug,
   ChatSession,
   ConnectionStatus,
@@ -52,6 +53,13 @@ export default function App() {
   ));
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const socketRef = useRef<WebSocket | null>(null);
+  const activeSessionIdRef = useRef(activeSessionId);
+  const mainViewRef = useRef(mainView);
+  const artifactRequestsRef = useRef(new Map<string, {
+    resolve: (content: ArtifactContent) => void;
+    reject: (error: Error) => void;
+    timer: number;
+  }>());
   const pendingFirstPromptRef = useRef<{
     userMessage: string;
     selectedAgents: string[];
@@ -82,6 +90,7 @@ export default function App() {
     },
     [activeSessionId, sessions, settings.selectedAgents],
   );
+  const promptEnhancementsEnabled = settings.debugMode ? settings.promptEnhancementsEnabled : true;
   const orderedSessions = useMemo(() => orderSessions(sessions), [sessions]);
   const activeSessions = useMemo(() => orderedSessions.filter((session) => !session.archivedAt), [orderedSessions]);
   const archivedSessions = useMemo(() => orderArchivedSessions(sessions), [sessions]);
@@ -97,6 +106,35 @@ export default function App() {
   useEffect(() => {
     saveCustomAgents(customAgents);
   }, [customAgents]);
+
+  useEffect(() => {
+    activeSessionIdRef.current = activeSessionId;
+  }, [activeSessionId]);
+
+  useEffect(() => {
+    mainViewRef.current = mainView;
+  }, [mainView]);
+
+  useEffect(() => {
+    if (mainView === 'chat' && activeSessionId && activeSessionId !== DRAFT_SESSION_ID && document.hasFocus()) {
+      markSessionRead(activeSessionId);
+    }
+  }, [activeSessionId, mainView]);
+
+  useEffect(() => {
+    const markActiveSessionRead = () => {
+      if (
+        mainViewRef.current === 'chat' &&
+        activeSessionIdRef.current &&
+        activeSessionIdRef.current !== DRAFT_SESSION_ID
+      ) {
+        markSessionRead(activeSessionIdRef.current);
+      }
+    };
+
+    window.addEventListener('focus', markActiveSessionRead);
+    return () => window.removeEventListener('focus', markActiveSessionRead);
+  }, []);
 
   useEffect(() => {
     if (connectionStatus === 'connected' && activeSession?.id && activeSession.id !== DRAFT_SESSION_ID) {
@@ -138,6 +176,11 @@ export default function App() {
 
     return () => {
       socket.close();
+      for (const [requestId, request] of artifactRequestsRef.current) {
+        window.clearTimeout(request.timer);
+        request.reject(new Error('WebSocket 已断开'));
+        artifactRequestsRef.current.delete(requestId);
+      }
       if (socketRef.current === socket) {
         socketRef.current = null;
       }
@@ -168,7 +211,18 @@ export default function App() {
   function selectSession(sessionId: string) {
     setActiveSessionId(sessionId);
     setMainView('chat');
+    markSessionRead(sessionId);
     requestWorkspaceFiles(sessionId);
+  }
+
+  function markSessionRead(sessionId: string) {
+    setSessions((current) =>
+      current.map((session) =>
+        session.id === sessionId && session.unreadCount
+          ? { ...session, unreadCount: 0 }
+          : session,
+      ),
+    );
   }
 
   function deleteSession(sessionId: string) {
@@ -220,6 +274,19 @@ export default function App() {
     );
   }
 
+  function renameSession(sessionId: string, title: string) {
+    const normalizedTitle = title.trim().replace(/\s+/g, ' ');
+    if (!normalizedTitle || sessionId === DRAFT_SESSION_ID || sessionId.startsWith('pending_')) return;
+
+    setSessions((current) =>
+      current.map((session) =>
+        session.id === sessionId
+          ? { ...session, title: normalizedTitle }
+          : session,
+      ),
+    );
+  }
+
   function selectAgent(selection: AgentSelection) {
     setAgentSelection(selection);
     setMainView('agents');
@@ -238,7 +305,7 @@ export default function App() {
       turnId,
       workspacePath: activeSession.workspacePath,
       userMessage: trimmed,
-      includePromptEnhancements: settings.promptEnhancementsEnabled,
+      includePromptEnhancements: promptEnhancementsEnabled,
       includePlatformPrompt: activeSession.id === DRAFT_SESSION_ID || activeSession.turns.length === 0,
       currentTime: updatedAt,
     });
@@ -247,7 +314,7 @@ export default function App() {
       pendingFirstPromptRef.current = {
         userMessage: trimmed,
         selectedAgents: settings.selectedAgents,
-        includePromptEnhancements: settings.promptEnhancementsEnabled,
+        includePromptEnhancements: promptEnhancementsEnabled,
         turnId,
         createdAt: updatedAt,
       };
@@ -328,6 +395,20 @@ export default function App() {
   function requestWorkspaceFiles(conversationId?: string) {
     if (!conversationId || conversationId === DRAFT_SESSION_ID || conversationId.startsWith('pending_')) return;
     sendSocket({ type: 'workspace.files', conversationId });
+  }
+
+  function readArtifact(conversationId: string, path: string): Promise<ArtifactContent> {
+    const requestId = createId('artifact');
+    const sent = sendSocket({ type: 'artifact.read', conversationId, path, requestId });
+    if (!sent) return Promise.reject(new Error(`WebSocket 未连接：${settings.wsUrl}`));
+
+    return new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        artifactRequestsRef.current.delete(requestId);
+        reject(new Error('读取产物超时'));
+      }, 15000);
+      artifactRequestsRef.current.set(requestId, { resolve, reject, timer });
+    });
   }
 
   function handleProxyEvent(event: ProxyEvent) {
@@ -425,10 +506,35 @@ export default function App() {
       return;
     }
 
+    if (event.type === 'artifact.content' || event.type === 'artifact.error') {
+      const requestId = typeof event.requestId === 'string' ? event.requestId : '';
+      const pendingRequest = artifactRequestsRef.current.get(requestId);
+      if (!pendingRequest) return;
+      window.clearTimeout(pendingRequest.timer);
+      artifactRequestsRef.current.delete(requestId);
+
+      if (event.type === 'artifact.content' && isArtifactContent(event.artifact)) {
+        pendingRequest.resolve(event.artifact);
+      } else {
+        pendingRequest.reject(new Error(typeof event.message === 'string' ? event.message : '读取产物失败'));
+      }
+      return;
+    }
+
     setSessions((current) =>
       current.map((session) => {
         if (session.id !== event.conversationId) return session;
-        return applyEventToSession(session, event);
+        const updatedSession = applyEventToSession(session, event);
+        if (event.type !== 'done') return updatedSession;
+        const userIsReadingSession =
+          mainViewRef.current === 'chat' &&
+          activeSessionIdRef.current === event.conversationId &&
+          document.hasFocus();
+        if (userIsReadingSession) return { ...updatedSession, unreadCount: 0 };
+        return {
+          ...updatedSession,
+          unreadCount: (updatedSession.unreadCount || 0) + 1,
+        };
       }),
     );
 
@@ -486,10 +592,12 @@ export default function App() {
           onPermissionResponse={respondToPermission}
           onSettingsChange={updateSettings}
           onCreateSession={newSession}
-          onSelectAgent={selectAgent}
+          onReadArtifact={readArtifact}
           debugMode={settings.debugMode}
           rightPanelOpen={rightPanelOpen}
           onToggleRightPanel={() => setRightPanelOpen((open) => !open)}
+          onSelectAgent={selectAgent}
+          onRenameSession={renameSession}
         />
       )}
       {mainView === 'chat' && rightPanelOpen ? (
@@ -540,6 +648,18 @@ function applyEventToSession(session: ChatSession, event: ProxyEvent): ChatSessi
     turns,
     updatedAt: now,
   };
+}
+
+function isArtifactContent(value: unknown): value is ArtifactContent {
+  if (!value || typeof value !== 'object') return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.path === 'string' &&
+    typeof record.name === 'string' &&
+    typeof record.size === 'number' &&
+    typeof record.mimeType === 'string' &&
+    typeof record.content === 'string'
+  );
 }
 
 function appendUserTurn(
