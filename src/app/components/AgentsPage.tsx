@@ -179,16 +179,6 @@ export function AgentsPage({
             <h2 className="text-base font-semibold">Agents</h2>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => createCustomAgent()}
-            className="flex items-center gap-2 rounded-lg bg-blue-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-600"
-          >
-            <Plus className="h-4 w-4" />
-            新建 Agent
-          </button>
-        </div>
       </header>
 
       <div className={`grid min-h-0 flex-1 gap-6 overflow-hidden px-6 py-6 ${
