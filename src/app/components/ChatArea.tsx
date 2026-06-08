@@ -710,7 +710,7 @@ export function ChatArea({
                       nowMs={nowMs}
                     />
                   )}
-                  <div className="space-y-3">
+                  <div className="space-y-5">
                     {turn.kind === 'orchestrator' || turn.kind === 'system' || turn.targetAgentIds?.length === 0 ? null : turn.runs.length === 0 ? (
                       <div className="relative">
                         <div className="absolute -left-11 top-0 flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500">
@@ -718,7 +718,7 @@ export function ChatArea({
                         </div>
                         <div className="min-w-0 w-fit max-w-full">
                           <div className="mb-2 flex items-baseline gap-2">
-                            <span className="text-sm font-medium leading-none">AgentHub</span>
+                            <span className="text-base font-medium leading-none">AgentHub</span>
                             <span className="text-xs leading-none text-muted-foreground">工作中</span>
                           </div>
                           <div className="w-fit rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3">
