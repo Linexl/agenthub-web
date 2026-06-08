@@ -411,9 +411,9 @@ export function RunBlock({
       </button>
       {agentInfoOpen && !isOrchestratorRun ? <AgentInfoCard identity={identity} /> : null}
       <div className="min-w-0 w-fit max-w-full">
-        <div className="mb-2 flex items-center gap-2">
+        <div className="mb-2 flex items-end gap-2">
           <span className="text-sm font-medium">{identity.name}</span>
-          <span className="text-xs text-muted-foreground">{runMeta}</span>
+          <span className="text-xs leading-5 text-muted-foreground">{runMeta}</span>
         </div>
         {debugMode && promptSnapshot ? <RunPromptDebugBlock snapshot={promptSnapshot} /> : null}
         <div className="space-y-2">
@@ -492,11 +492,11 @@ export function UserTurnBlock({
     return (
       <div className="relative">
         <div className="min-w-0 w-fit max-w-full">
-          <div className="mb-2 flex items-center gap-2">
+          <div className="mb-2 flex items-end gap-2">
             <span className="text-sm font-medium">
               {turn.kind === 'orchestrator' ? 'Orchestrator' : '系统'}
             </span>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-xs leading-5 text-muted-foreground">
               已完成 · {formatRelativeTime(turn.createdAt, nowMs)}
             </span>
           </div>
