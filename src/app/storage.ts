@@ -211,7 +211,6 @@ function normalizeSession(value: unknown): ChatSession {
         : [],
     createdAt: timestamp,
     updatedAt: typeof record?.updatedAt === 'string' ? record.updatedAt : timestamp,
-    lastOpenedAt: typeof record?.lastOpenedAt === 'string' ? record.lastOpenedAt : undefined,
     pinnedAt: typeof record?.pinnedAt === 'string' ? record.pinnedAt : undefined,
     archivedAt: typeof record?.archivedAt === 'string' ? record.archivedAt : undefined,
     unreadCount: typeof record?.unreadCount === 'number' && Number.isFinite(record.unreadCount)

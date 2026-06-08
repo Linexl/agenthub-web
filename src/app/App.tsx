@@ -150,7 +150,6 @@ export default function App() {
 
   useEffect(() => {
     if (mainView === 'chat' && activeSessionId && activeSessionId !== DRAFT_SESSION_ID && document.hasFocus()) {
-      markSessionOpened(activeSessionId);
       markSessionRead(activeSessionId);
     }
   }, [activeSessionId, mainView]);
@@ -162,7 +161,6 @@ export default function App() {
         activeSessionIdRef.current &&
         activeSessionIdRef.current !== DRAFT_SESSION_ID
       ) {
-        markSessionOpened(activeSessionIdRef.current);
         markSessionRead(activeSessionIdRef.current);
       }
     };
@@ -323,7 +321,6 @@ export default function App() {
   }
 
   function selectSession(sessionId: string) {
-    markSessionOpened(sessionId);
     setActiveSessionId(sessionId);
     setMainView('chat');
     markSessionRead(sessionId);
@@ -347,17 +344,6 @@ export default function App() {
       current.map((session) =>
         session.id === sessionId && session.unreadCount
           ? { ...session, unreadCount: 0 }
-          : session,
-      ),
-    );
-  }
-
-  function markSessionOpened(sessionId: string) {
-    const now = new Date().toISOString();
-    setSessions((current) =>
-      current.map((session) =>
-        session.id === sessionId
-          ? { ...session, lastOpenedAt: now }
           : session,
       ),
     );
@@ -395,7 +381,7 @@ export default function App() {
     setSessions((current) =>
       current.map((session) =>
         session.id === sessionId
-          ? { ...session, archivedAt: undefined, lastOpenedAt: now, updatedAt: now }
+          ? { ...session, archivedAt: undefined, updatedAt: now }
           : session,
       ),
     );
@@ -441,7 +427,7 @@ export default function App() {
       method: 'POST',
       body: JSON.stringify({ agents: settings.selectedAgents, requestId }),
     });
-    const session = { ...createSessionFromEvent(event), lastOpenedAt: new Date().toISOString() };
+    const session = createSessionFromEvent(event);
     setSessions((current) => dedupeSessions([session, ...current.filter((item) => item.id !== session.id)]));
     setActiveSessionId(session.id);
     requestWorkspaceFiles(session.id);
@@ -526,7 +512,6 @@ export default function App() {
           ...createSessionFromEvent(event),
           defaultAgentId,
           introducedAgentIds: [defaultAgentId],
-          lastOpenedAt: new Date().toISOString(),
         };
         setSessions((current) => dedupeSessions([targetSession, ...current.filter((item) => item.id !== targetSession.id)]));
         setActiveSessionId(targetSession.id);
@@ -948,7 +933,7 @@ export default function App() {
 
   function handleProxyEvent(event: ProxyEvent) {
     if (event.type === 'conversation.created') {
-      const createdSession = { ...createSessionFromEvent(event), lastOpenedAt: new Date().toISOString() };
+      const createdSession = createSessionFromEvent(event);
       setSessions((current) => dedupeSessions([createdSession, ...current.filter((item) => item.id !== createdSession.id)]));
       setActiveSessionId(createdSession.id);
       requestWorkspaceFiles(createdSession.id);
@@ -1332,17 +1317,13 @@ function dedupeSessions(sessions: ChatSession[]) {
 function orderSessions(sessions: ChatSession[]) {
   return [...sessions].sort((left, right) => {
     if (left.pinnedAt && right.pinnedAt) {
-      const activityDelta = getSessionLatestChatActivityTime(right) - getSessionLatestChatActivityTime(left);
+      const activityDelta = getSessionLatestMessageTime(right) - getSessionLatestMessageTime(left);
       return activityDelta || parseTime(right.pinnedAt) - parseTime(left.pinnedAt);
     }
     if (left.pinnedAt) return -1;
     if (right.pinnedAt) return 1;
-    return getSessionLatestChatActivityTime(right) - getSessionLatestChatActivityTime(left);
+    return getSessionLatestMessageTime(right) - getSessionLatestMessageTime(left);
   });
-}
-
-function getSessionLatestChatActivityTime(session: ChatSession) {
-  return Math.max(parseTime(session.lastOpenedAt), getSessionLatestMessageTime(session));
 }
 
 function getSessionLatestMessageTime(session: ChatSession) {
