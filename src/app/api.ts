@@ -5,7 +5,8 @@ export function apiBaseUrl(settings: SettingsState) {
 }
 
 export function apiUrl(settings: SettingsState, path: string) {
-  return `${apiBaseUrl(settings)}${path.startsWith('/') ? path : `/${path}`}`;
+  const url = `${apiBaseUrl(settings)}${path.startsWith('/') ? path : `/${path}`}`;
+  return withAuthToken(url);
 }
 
 export async function requestJson<T>(settings: SettingsState, path: string, options: RequestInit = {}): Promise<T> {
@@ -32,6 +33,24 @@ export async function requestJson<T>(settings: SettingsState, path: string, opti
 export function openTurnEventSource(settings: SettingsState, conversationId: string, turnId: string, streamUrl?: string) {
   const path = streamUrl || `/api/conversations/${encodeURIComponent(conversationId)}/events?turnId=${encodeURIComponent(turnId)}`;
   return new EventSource(apiUrl(settings, path));
+}
+
+function withAuthToken(url: string) {
+  const token = authToken();
+  if (!token) return url;
+  const parsed = new URL(url);
+  if (!parsed.searchParams.has('token')) {
+    parsed.searchParams.set('token', token);
+  }
+  return parsed.toString();
+}
+
+function authToken() {
+  try {
+    return localStorage.getItem('agenthub.authToken')?.trim() || '';
+  } catch {
+    return '';
+  }
 }
 
 export function normalizeApiBaseUrl(value: string | undefined) {

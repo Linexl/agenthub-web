@@ -320,11 +320,11 @@ export default function App() {
     await fetch(url, { method: 'DELETE' }).catch(() => undefined);
   }
 
-  async function sendPrompt(prompt: string, attachments: ChatAttachment[] = []) {
+  async function sendPrompt(prompt: string, attachments: ChatAttachment[] = [], requestedTurnId?: string) {
     const trimmed = prompt.trim();
     if ((!trimmed && attachments.length === 0) || !activeSession || activeSession.id.startsWith('pending_')) return;
 
-    const turnId = createId('turn');
+    const turnId = requestedTurnId || createId('turn');
     const updatedAt = new Date().toISOString();
     let targetSession = activeSession;
 

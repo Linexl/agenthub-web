@@ -57,7 +57,7 @@ type ChatAreaProps = {
   customAgents: CustomAgent[];
   connectionStatus: ConnectionStatus;
   connectionError: string;
-  onSendPrompt: (prompt: string, attachments?: ChatAttachment[]) => void;
+  onSendPrompt: (prompt: string, attachments?: ChatAttachment[], turnId?: string) => void;
   onEnsureUploadSession: () => Promise<ChatSession>;
   onUploadAttachment: (
     conversationId: string,
@@ -238,7 +238,8 @@ export function ChatArea({
 
   function sendCurrentPrompt() {
     if (!canSend) return;
-    onSendPrompt(prompt, uploadedAttachments);
+    const turnId = uploadTurnIdRef.current || undefined;
+    onSendPrompt(prompt, uploadedAttachments, turnId);
     attachmentDrafts.forEach((item) => {
       if (item.objectUrl) URL.revokeObjectURL(item.objectUrl);
     });
