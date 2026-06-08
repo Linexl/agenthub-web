@@ -412,22 +412,15 @@ export function ChatArea({
           <div className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
             <div className="flex items-center gap-1">
               {singleConversationAgent ? (
-                <AgentListHoverCard
-                  agents={conversationAgents}
-                  emptyText="当前会话暂无 Agent"
-                  summaryText={`当前对话 Agent：${singleConversationAgent.name}`}
-                  onSelectAgent={onSelectAgent}
+                <button
+                  type="button"
+                  onClick={() => onSelectAgent(selectionForConversationAgent(singleConversationAgent))}
+                  className="inline-flex h-6 max-w-48 items-center gap-1.5 rounded px-1 py-0.5 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label={`打开 ${singleConversationAgent.name} 设置`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => onSelectAgent(singleConversationAgent.customAgent ? { type: 'custom', id: singleConversationAgent.id } : { type: 'base', id: singleConversationAgent.baseAgentId || singleConversationAgent.id })}
-                    className="flex max-w-48 items-center gap-1.5 rounded px-1 py-0.5 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-                    aria-label={`打开 ${singleConversationAgent.name} 设置`}
-                  >
-                    <AgentListAvatar agent={singleConversationAgent} className="h-4 w-4 rounded" iconClassName="h-2.5 w-2.5 text-white" />
-                    <span className="max-w-40 truncate">{singleConversationAgent.name}</span>
-                  </button>
-                </AgentListHoverCard>
+                  <AgentListAvatar agent={singleConversationAgent} className="h-4 w-4 rounded" iconClassName="h-2.5 w-2.5 text-white" />
+                  <span className="max-w-40 truncate">{singleConversationAgent.name}</span>
+                </button>
               ) : (
                 <>
                   <div className={`h-2 w-2 rounded-full ${connected ? 'bg-green-500' : 'bg-red-500'}`} />
@@ -437,7 +430,7 @@ export function ChatArea({
                     summaryText={`当前对话共有 ${agentCounts.total} 个 agent`}
                     onSelectAgent={onSelectAgent}
                   >
-                    <span className="cursor-default rounded px-1 py-0.5 hover:bg-muted">
+                    <span className="inline-flex h-6 cursor-default items-center rounded px-1 py-0.5 hover:bg-muted">
                       {agentCounts.total} agents
                     </span>
                   </AgentListHoverCard>
@@ -452,7 +445,7 @@ export function ChatArea({
                     summaryText={`当前对话共有 ${agentCounts.active} 个运行中 agent`}
                     onSelectAgent={onSelectAgent}
                   >
-                    <span className="cursor-default rounded px-1 py-0.5 hover:bg-muted">
+                    <span className="inline-flex h-6 cursor-default items-center rounded px-1 py-0.5 hover:bg-muted">
                       {agentCounts.active} active
                     </span>
                   </AgentListHoverCard>
@@ -736,7 +729,7 @@ function AgentListHoverCard({
                 <button
                   key={agent.id}
                   type="button"
-                  onClick={() => onSelectAgent(agent.customAgent ? { type: 'custom', id: agent.id } : { type: 'base', id: agent.baseAgentId || agent.id })}
+                  onClick={() => onSelectAgent(selectionForConversationAgent(agent))}
                   className="flex h-10 w-full items-center gap-2 rounded-md px-2 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
                 >
                   <AgentListAvatar agent={agent} />
@@ -759,6 +752,12 @@ function AgentListHoverCard({
       </HoverCardContent>
     </HoverCard>
   );
+}
+
+function selectionForConversationAgent(agent: ConversationAgentSummary): AgentSelection {
+  return agent.customAgent
+    ? { type: 'custom', id: agent.id }
+    : { type: 'base', id: agent.baseAgentId || agent.id };
 }
 
 function AgentListAvatar({
