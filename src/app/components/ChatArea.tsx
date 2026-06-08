@@ -750,7 +750,7 @@ export function ChatArea({
                             <span className="text-base font-medium leading-none">AgentHub</span>
                             <span className="text-xs leading-none text-muted-foreground">工作中</span>
                           </div>
-                          <div className="w-fit rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3">
+                          <div className="flex min-h-[2.75rem] w-fit items-center rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3">
                             <div className="flex items-center gap-1">
                               <div className="h-2 w-2 animate-bounce rounded-full bg-gray-400" />
                               <div className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:150ms]" />

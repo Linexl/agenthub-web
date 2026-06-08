@@ -314,7 +314,7 @@ function AgentInfoCard({ identity }: { identity: RunAgentIdentity }) {
 
 function TypingDots() {
   return (
-    <div className="flex items-center gap-1 px-4 pb-3 pt-0" role="status" aria-label="输出中">
+    <div className="flex min-h-[2.75rem] items-center gap-1 px-4 py-3" role="status" aria-label="输出中">
       <span className="h-2 w-2 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '0ms' }} />
       <span className="h-2 w-2 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '150ms' }} />
       <span className="h-2 w-2 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '300ms' }} />
@@ -577,13 +577,15 @@ export function RunBlock({
               </div>
             ) : null}
             </div>
-            <MessageActions
-              copyText={displayContent || run.content || run.thoughtContent}
-              pinned={Boolean(run.pinnedContextAt)}
-              canRegenerate={run.status !== 'running'}
-              onRegenerate={onRegenerate}
-              onToggleContextPin={() => onToggleContextPin({ conversationId, turnId, runId: run.runId })}
-            />
+            {run.status !== 'running' ? (
+              <MessageActions
+                copyText={displayContent || run.content || run.thoughtContent}
+                pinned={Boolean(run.pinnedContextAt)}
+                canRegenerate
+                onRegenerate={onRegenerate}
+                onToggleContextPin={() => onToggleContextPin({ conversationId, turnId, runId: run.runId })}
+              />
+            ) : null}
           </div>
           {artifacts.length > 0 ? (
             <ArtifactMessageBubble artifacts={artifacts} onPreview={setPreviewArtifact} />
