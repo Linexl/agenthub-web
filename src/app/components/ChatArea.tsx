@@ -159,7 +159,7 @@ export function ChatArea({
   const [prompt, setPrompt] = useState('');
   const [mentionTokens, setMentionTokens] = useState<MentionToken[]>([]);
   const [mentionPickerOpen, setMentionPickerOpen] = useState(false);
-  const [mentionActiveIndex, setMentionActiveIndex] = useState(0);
+  const [mentionActiveIndex, setMentionActiveIndex] = useState(-1);
   const [attachmentDrafts, setAttachmentDrafts] = useState<AttachmentDraft[]>([]);
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
@@ -261,7 +261,7 @@ export function ChatArea({
 
   useEffect(() => {
     if (!mentionPickerOpen) return;
-    setMentionActiveIndex(0);
+    setMentionActiveIndex(-1);
   }, [availableMentionAgents.length, mentionPickerOpen]);
 
   useEffect(() => {
@@ -330,12 +330,13 @@ export function ChatArea({
     if (availableMentionAgents.length === 0) return true;
 
     if (event.key === 'Enter') {
-      addMention(availableMentionAgents[Math.min(mentionActiveIndex, availableMentionAgents.length - 1)]);
+      addMention(availableMentionAgents[Math.max(0, Math.min(mentionActiveIndex, availableMentionAgents.length - 1))]);
       return true;
     }
 
     const direction = event.key === 'ArrowDown' ? 1 : -1;
     setMentionActiveIndex((current) => {
+      if (current < 0) return direction > 0 ? 0 : availableMentionAgents.length - 1;
       const next = current + direction;
       if (next < 0) return availableMentionAgents.length - 1;
       if (next >= availableMentionAgents.length) return 0;
@@ -390,7 +391,7 @@ export function ChatArea({
     setPrompt(nextPrompt);
     const cursor = event.target.selectionStart;
     if (isMentionTrigger(nextPrompt, cursor)) {
-      setMentionActiveIndex(0);
+      setMentionActiveIndex(-1);
       setMentionPickerOpen(true);
     }
   }
@@ -1014,6 +1015,7 @@ function AgentMentionList({
   const activeItemRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
+    if (activeIndex < 0) return;
     activeItemRef.current?.scrollIntoView({ block: 'nearest' });
   }, [activeIndex]);
 
@@ -1040,7 +1042,7 @@ function AgentMentionList({
           aria-selected={index === activeIndex}
           onMouseEnter={() => onActiveIndexChange(index)}
           onClick={() => onSelect(agent)}
-          className={`flex h-12 w-full items-stretch gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none ${
+          className={`flex h-12 w-full items-stretch gap-2 rounded-md px-2 py-1.5 text-left transition-colors focus-visible:outline-none ${
             index === activeIndex ? 'bg-accent text-accent-foreground' : ''
           }`}
         >
