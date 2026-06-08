@@ -36,6 +36,7 @@ import {
 } from './storage';
 import type {
   AgentRunView,
+  AgentPromptSnapshot,
   ArtifactContent,
   BackendPromptDebug,
   ChatAttachment,
@@ -209,9 +210,77 @@ export default function App() {
     }));
   }
 
-  function regenerateTurn(turn: LocalTurn) {
-    if (!turn.userMessage.trim() || turn.kind !== 'user') return;
-    sendPrompt(turn.userMessage, turn.attachments || [], undefined, turn.mentionedAgentIds || []);
+  async function regenerateRun(params: { conversationId: string; turnId: string; runId: string }) {
+    const session = sessionsRef.current.find((item) => item.id === params.conversationId);
+    const turn = session?.turns.find((item) => item.id === params.turnId);
+    const run = turn?.runs.find((item) => item.runId === params.runId);
+    const snapshot = run ? findRunSnapshot(turn, run) : undefined;
+    if (!session || !turn || !run || !snapshot?.finalPrompt.trim() || run.status === 'running') return;
+
+    const turnId = createId('turn');
+    const updatedAt = new Date().toISOString();
+    const agentSnapshot = {
+      ...snapshot,
+      promptParts: {
+        ...snapshot.promptParts,
+      },
+    };
+    const agentPrompt = {
+      agent: agentSnapshot.agentId,
+      baseAgent: agentSnapshot.baseAgentId,
+      prompt: agentSnapshot.finalPrompt,
+    };
+    const backendPrompt: BackendPromptDebug = {
+      agents: [agentSnapshot.agentId],
+      prompt: agentSnapshot.finalPrompt,
+      userPrompt: agentSnapshot.promptParts.userMessage || agentSnapshot.finalPrompt,
+      attachments: turn.backendPrompt?.attachments || turn.attachments || [],
+      agentSnapshots: [agentSnapshot],
+    };
+
+    updateSessions((current) => current.map((item) => {
+      if (item.id !== params.conversationId) return item;
+      const withoutCurrentRun = removeRunFromSession(item, params.turnId, params.runId);
+      return appendUserTurn(
+        withoutCurrentRun,
+        '',
+        [agentSnapshot.agentId],
+        turnId,
+        updatedAt,
+        backendPrompt,
+        [],
+        {
+          kind: 'dispatch',
+          mentionedAgentIds: [agentSnapshot.agentId],
+          targetAgentIds: [agentSnapshot.agentId],
+          originTurnId: turn.originTurnId || turn.id,
+          dispatchRound: turn.dispatchRound,
+          introducedAgentIds: uniqueAgentIds([...(withoutCurrentRun.introducedAgentIds || []), agentSnapshot.agentId]),
+          isGroupMode: withoutCurrentRun.isGroupMode,
+        },
+      );
+    }));
+
+    try {
+      const response = await requestJson<{ streamUrl?: string }>(settings, `/api/conversations/${encodeURIComponent(params.conversationId)}/turns`, {
+        method: 'POST',
+        body: JSON.stringify({
+          turnId,
+          agents: [agentSnapshot.agentId],
+          prompt: agentSnapshot.finalPrompt,
+          userPrompt: backendPrompt.userPrompt,
+          attachments: backendPrompt.attachments,
+          agentSnapshots: [agentSnapshot],
+          agentPrompts: [agentPrompt],
+          mode: 'parallel',
+          approveAll: settings.toolApprovalMode === 'allow-all',
+          denyAll: settings.toolApprovalMode === 'deny-all',
+        }),
+      });
+      openTurnStream(params.conversationId, turnId, response.streamUrl, { orchestrateAfterDone: Boolean(session.isGroupMode) });
+    } catch (error) {
+      appendConversationError(params.conversationId, turnId, error instanceof Error ? error.message : String(error));
+    }
   }
 
   function closeAllEventSources() {
@@ -946,7 +1015,7 @@ export default function App() {
           onSettingsChange={updateSettings}
           onCreateSession={newSession}
           onReadArtifact={readArtifact}
-          onRegenerateTurn={regenerateTurn}
+          onRegenerateRun={regenerateRun}
           onToggleMessageContextPin={toggleMessageContextPin}
           debugMode={settings.debugMode}
           rightPanelOpen={rightPanelOpen}
@@ -1066,6 +1135,45 @@ function appendUserTurn(
         createdAt,
       },
     ],
+  };
+}
+
+function findRunSnapshot(turn: LocalTurn, run: AgentRunView): AgentPromptSnapshot | undefined {
+  const snapshots = turn.backendPrompt?.agentSnapshots;
+  if (!snapshots?.length) return undefined;
+  return (
+    snapshots.find((snapshot) => snapshot.agentId === run.agent) ||
+    snapshots.find((snapshot) => snapshot.baseAgentId === run.agent)
+  );
+}
+
+function removeRunFromSession(session: ChatSession, turnId: string, runId: string): ChatSession {
+  const turns = session.turns.flatMap((turn) => {
+    if (turn.id !== turnId) return [turn];
+    const removedRun = turn.runs.find((run) => run.runId === runId);
+    const removedSnapshot = removedRun ? findRunSnapshot(turn, removedRun) : undefined;
+    const nextRuns = turn.runs.filter((run) => run.runId !== runId);
+    if (nextRuns.length === 0 && (turn.kind === 'dispatch' || turn.kind === 'orchestrator') && !turn.userMessage && !turn.attachments?.length) {
+      return [];
+    }
+    const nextTargetAgentIds = nextRuns.length === 0
+      ? []
+      : turn.targetAgentIds?.filter((agentId) => (
+          agentId !== removedRun?.agent &&
+          agentId !== removedSnapshot?.agentId &&
+          agentId !== removedSnapshot?.baseAgentId
+        ));
+
+    return [{
+      ...turn,
+      targetAgentIds: nextTargetAgentIds,
+      runs: nextRuns,
+    }];
+  });
+
+  return {
+    ...session,
+    turns,
   };
 }
 

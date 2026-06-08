@@ -48,7 +48,6 @@ import type {
   ConnectionStatus,
   CustomAgent,
   AgentSelection,
-  LocalTurn,
   MentionableAgent,
   PermissionDecision,
   SettingsState,
@@ -82,7 +81,7 @@ type ChatAreaProps = {
   onSettingsChange: (patch: Partial<SettingsState>) => void;
   onCreateSession: () => void;
   onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
-  onRegenerateTurn: (turn: LocalTurn) => void;
+  onRegenerateRun: (params: { conversationId: string; turnId: string; runId: string }) => void;
   onToggleMessageContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
   debugMode: boolean;
   rightPanelOpen: boolean;
@@ -153,7 +152,7 @@ export function ChatArea({
   onSettingsChange,
   onCreateSession,
   onReadArtifact,
-  onRegenerateTurn,
+  onRegenerateRun,
   onToggleMessageContextPin,
   debugMode,
   rightPanelOpen,
@@ -751,7 +750,7 @@ export function ChatArea({
                           orchestratorAvatar={settings.orchestrator}
                           onReadArtifact={onReadArtifact}
                           turnId={turn.id}
-                          onRegenerate={() => onRegenerateTurn(turn)}
+                          onRegenerate={() => onRegenerateRun({ conversationId: session.id, turnId: turn.id, runId: run.runId })}
                           onToggleContextPin={onToggleMessageContextPin}
                         />
                       ))
