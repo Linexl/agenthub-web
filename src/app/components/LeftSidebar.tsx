@@ -1,7 +1,6 @@
 import { MouseEvent, PointerEvent, useEffect, useRef, useState } from 'react';
 import {
   Bot,
-  BotMessageSquare,
   CheckCircle2,
   Circle,
   Home,
@@ -13,6 +12,7 @@ import {
   Search,
   Settings,
   Sparkles,
+  UsersRound,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -549,7 +549,7 @@ function SessionListSection({
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <div className="flex min-w-0 flex-1 items-center gap-1">
                         {groupChat ? (
-                          <BotMessageSquare className="h-3 w-3 shrink-0 text-blue-500" />
+                          <UsersRound className="h-3 w-3 shrink-0" />
                         ) : (
                           <Bot className="h-3 w-3 shrink-0" />
                         )}
