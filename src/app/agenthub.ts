@@ -258,10 +258,15 @@ export function summarizeConversationAgents(
   return Array.from(agents.values());
 }
 
+export function filterVisibleConversationAgents(agents: ConversationAgentSummary[]) {
+  return agents.filter((agent) => agent.id !== ORCHESTRATOR_AGENT_ID);
+}
+
 export function countConversationAgents(session: ChatSession | undefined, customAgents: CustomAgent[]) {
   const agents = summarizeConversationAgents(session, customAgents);
+  const visibleAgents = filterVisibleConversationAgents(agents);
   return {
-    total: agents.length,
+    total: visibleAgents.length,
     active: agents.filter((agent) => agent.active).length,
   };
 }

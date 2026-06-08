@@ -20,6 +20,7 @@ import {
   allMentionableAgents,
   countConversationAgents,
   ConversationAgentSummary,
+  filterVisibleConversationAgents,
   summarizeConversationAgents,
 } from '../agenthub';
 import {
@@ -188,6 +189,10 @@ export function ChatArea({
     () => summarizeConversationAgents(session, customAgents),
     [session, customAgents],
   );
+  const visibleConversationAgents = useMemo(
+    () => filterVisibleConversationAgents(conversationAgents),
+    [conversationAgents],
+  );
   const agentCounts = useMemo(
     () => countConversationAgents(session, customAgents),
     [session, customAgents],
@@ -205,7 +210,7 @@ export function ChatArea({
     () => mentionableAgents.filter((agent) => !mentionedAgentIds.includes(agent.id)),
     [mentionableAgents, mentionedAgentIds],
   );
-  const singleConversationAgent = conversationAgents.length === 1 ? conversationAgents[0] : undefined;
+  const singleConversationAgent = visibleConversationAgents.length === 1 ? visibleConversationAgents[0] : undefined;
   const connected = connectionStatus === 'connected';
   const uploadedAttachments = attachmentDrafts.flatMap((item) => item.uploaded ? [item.uploaded] : []);
   const uploading = attachmentDrafts.some((item) => item.status === 'uploading');
@@ -569,7 +574,7 @@ export function ChatArea({
                 <>
                   <div className={`h-2 w-2 rounded-full ${connected ? 'bg-green-500' : 'bg-red-500'}`} />
                   <AgentListHoverCard
-                    agents={conversationAgents}
+                    agents={visibleConversationAgents}
                     emptyText="当前会话暂无 Agent"
                     summaryText={`当前对话共有 ${agentCounts.total} 个 agent`}
                     onSelectAgent={onSelectAgent}

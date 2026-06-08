@@ -15,7 +15,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { AGENTS, summarizeConversationAgents } from '../agenthub';
+import { AGENTS, filterVisibleConversationAgents, summarizeConversationAgents } from '../agenthub';
 import { formatRelativeTime } from '../time';
 import type {
   AgentOption,
@@ -468,7 +468,8 @@ function SessionListSection({
           emptyText ? <div className="px-3 py-2 text-sm text-muted-foreground">{emptyText}</div> : null
         ) : (
           sessions.map((session) => {
-            const agentNames = summarizeConversationAgents(session, customAgents)
+            const visibleAgents = filterVisibleConversationAgents(summarizeConversationAgents(session, customAgents));
+            const agentNames = visibleAgents
               .map((agent) => agent.name)
               .join(', ');
 
