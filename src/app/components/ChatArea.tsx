@@ -278,7 +278,7 @@ export function ChatArea({
         shouldStickToBottomRef.current = true;
       });
     }
-  }, [messageScrollTop, session?.id, session?.updatedAt, session?.turns.length]);
+  }, [session?.id, session?.updatedAt, session?.turns.length]);
 
   useLayoutEffect(() => {
     setEditingTitle(false);
