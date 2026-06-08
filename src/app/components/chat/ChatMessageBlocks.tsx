@@ -45,7 +45,7 @@ function ToggleTime({ iso, nowMs }: { iso: string; nowMs: number }) {
     <button
       type="button"
       onClick={() => setExpanded((current) => !current)}
-      className="rounded-sm text-left leading-none text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="rounded-sm font-[inherit] leading-none text-inherit hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       title={expanded ? '显示相对时间' : '显示完整时间'}
     >
       {label}
@@ -57,13 +57,13 @@ function formatFullTime(iso: string) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
 
-  const year = String(date.getFullYear()).slice(-2);
+  const year = String(date.getFullYear());
   const month = pad2(date.getMonth() + 1);
   const day = pad2(date.getDate());
   const hour = pad2(date.getHours());
   const minute = pad2(date.getMinutes());
   const second = pad2(date.getSeconds());
-  return `${year}:${month}:${day} ${hour}:${minute}:${second}`;
+  return `${year}-${month}-${day} ${hour}:${minute}:${second}`;
 }
 
 function pad2(value: number) {
