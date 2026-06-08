@@ -1225,7 +1225,8 @@ function isMentionTrigger(text: string, cursor: number) {
 function insertMentionToken(text: string, cursor: number, agentName: string) {
   const beforeCursor = text.slice(0, cursor);
   const afterCursor = text.slice(cursor);
-  const prefix = beforeCursor.slice(0, -1);
+  const hasActiveTrigger = beforeCursor.endsWith('@') && isMentionBoundary(beforeCursor[beforeCursor.length - 2]);
+  const prefix = hasActiveTrigger ? beforeCursor.slice(0, -1) : beforeCursor;
   const mentionText = `@${agentName} `;
   const start = prefix.length;
   const end = start + mentionText.length;
