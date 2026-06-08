@@ -1,6 +1,6 @@
 import { MouseEvent, PointerEvent, useEffect, useRef, useState } from 'react';
 import {
-  Bot,
+  BotMessageSquare,
   CheckCircle2,
   Circle,
   Home,
@@ -551,7 +551,7 @@ function SessionListSection({
                         {groupChat ? (
                           <UsersRound className="h-3 w-3 shrink-0" />
                         ) : (
-                          <Bot className="h-3 w-3 shrink-0" />
+                          <BotMessageSquare className="h-3 w-3 shrink-0" />
                         )}
                         <span className="block min-w-0 truncate">{agentNames || '未选择 Agent'}</span>
                       </div>
