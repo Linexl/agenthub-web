@@ -100,6 +100,7 @@ export type ChatSession = {
   agents: ConversationAgent[];
   createdAt: string;
   updatedAt: string;
+  lastOpenedAt?: string;
   pinnedAt?: string;
   archivedAt?: string;
   unreadCount?: number;
