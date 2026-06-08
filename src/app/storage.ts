@@ -259,6 +259,7 @@ function normalizeTurn(value: unknown): LocalTurn {
       : [],
     runs: Array.isArray(record?.runs) ? record.runs.map(normalizeRun).filter(Boolean) : [],
     createdAt: timestamp,
+    pinnedContextAt: typeof record?.pinnedContextAt === 'string' ? record.pinnedContextAt : undefined,
   };
 }
 
@@ -388,6 +389,7 @@ function normalizeRun(value: unknown): AgentRunView {
         : 'done',
     createdAt: timestamp,
     updatedAt: typeof record?.updatedAt === 'string' ? record.updatedAt : timestamp,
+    pinnedContextAt: typeof record?.pinnedContextAt === 'string' ? record.pinnedContextAt : undefined,
   };
 }
 

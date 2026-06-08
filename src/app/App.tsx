@@ -182,6 +182,38 @@ export default function App() {
     setSettings((current) => ({ ...current, ...patch }));
   }
 
+  function toggleMessageContextPin(params: { conversationId: string; turnId: string; runId?: string }) {
+    const now = new Date().toISOString();
+    updateSessions((current) => current.map((session) => {
+      if (session.id !== params.conversationId) return session;
+      return {
+        ...session,
+        turns: session.turns.map((turn) => {
+          if (turn.id !== params.turnId) return turn;
+          if (params.runId) {
+            return {
+              ...turn,
+              runs: turn.runs.map((run) =>
+                run.runId === params.runId
+                  ? { ...run, pinnedContextAt: run.pinnedContextAt ? undefined : now }
+                  : run,
+              ),
+            };
+          }
+          return {
+            ...turn,
+            pinnedContextAt: turn.pinnedContextAt ? undefined : now,
+          };
+        }),
+      };
+    }));
+  }
+
+  function regenerateTurn(turn: LocalTurn) {
+    if (!turn.userMessage.trim() || turn.kind !== 'user') return;
+    sendPrompt(turn.userMessage, turn.attachments || [], undefined, turn.mentionedAgentIds || []);
+  }
+
   function closeAllEventSources() {
     for (const source of eventSourcesRef.current.values()) source.close();
     eventSourcesRef.current.clear();
@@ -914,6 +946,8 @@ export default function App() {
           onSettingsChange={updateSettings}
           onCreateSession={newSession}
           onReadArtifact={readArtifact}
+          onRegenerateTurn={regenerateTurn}
+          onToggleMessageContextPin={toggleMessageContextPin}
           debugMode={settings.debugMode}
           rightPanelOpen={rightPanelOpen}
           onToggleRightPanel={() => setRightPanelOpen((open) => !open)}

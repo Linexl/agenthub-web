@@ -465,6 +465,7 @@ export function buildGroupChatContext(
           role: turn.kind === 'orchestrator' ? 'orchestrator' as const : turn.kind === 'system' ? 'system' as const : 'user' as const,
           content: turn.userMessage,
           createdAt: turn.createdAt,
+          pinnedContextAt: turn.pinnedContextAt,
         }]
       : [];
     const runMessages = turn.runs.flatMap((run) => {
@@ -481,6 +482,7 @@ export function buildGroupChatContext(
         content,
         createdAt: run.updatedAt,
         runId: run.runId,
+        pinnedContextAt: run.pinnedContextAt,
       };
     });
     return [...userMessages, ...runMessages];
@@ -502,21 +504,32 @@ export function renderCoworkAgents(context: GroupChatContext) {
 }
 
 export function renderGroupChatContext(context: GroupChatContext) {
-  const messages = [...context.messages]
-    .sort((left, right) => timestampMs(left.createdAt) - timestampMs(right.createdAt))
-    .slice(-40);
-  if (messages.length === 0) return '暂无群聊对话记录。';
+  const sortedMessages = [...context.messages]
+    .sort((left, right) => timestampMs(left.createdAt) - timestampMs(right.createdAt));
+  const pinnedMessages = sortedMessages.filter((message) => message.pinnedContextAt);
+  const recentMessages = sortedMessages.filter((message) => !message.pinnedContextAt).slice(-40);
+  if (pinnedMessages.length === 0 && recentMessages.length === 0) return '暂无群聊对话记录。';
 
-  return messages.map((message) => {
-    const speaker = message.role === 'agent'
-      ? message.agentName || message.agentId || 'agent'
-      : message.role === 'orchestrator'
-        ? 'Orchestrator'
-        : message.role === 'user'
-          ? '用户'
-          : '系统';
-    return `时间：${formatPromptTime(message.createdAt)} 发言人：${speaker} 内容：${message.content.trim()}`;
-  }).join('\n');
+  const sections: string[] = [];
+  if (pinnedMessages.length > 0) {
+    sections.push(`长期上下文：\n${pinnedMessages.map(renderContextMessage).join('\n')}`);
+  }
+  if (recentMessages.length > 0) {
+    sections.push(`最近对话记录：\n${recentMessages.map(renderContextMessage).join('\n')}`);
+  }
+
+  return sections.join('\n\n');
+}
+
+function renderContextMessage(message: GroupChatContext['messages'][number]) {
+  const speaker = message.role === 'agent'
+    ? message.agentName || message.agentId || 'agent'
+    : message.role === 'orchestrator'
+      ? 'Orchestrator'
+      : message.role === 'user'
+        ? '用户'
+        : '系统';
+  return `时间：${formatPromptTime(message.createdAt)} 发言人：${speaker} 内容：${message.content.trim()}`;
 }
 
 function formatPromptTime(iso: string) {

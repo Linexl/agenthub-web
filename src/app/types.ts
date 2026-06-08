@@ -65,6 +65,7 @@ export type AgentRunView = {
   status: RunStatus;
   createdAt: string;
   updatedAt: string;
+  pinnedContextAt?: string;
 };
 
 export type LocalTurn = {
@@ -80,6 +81,7 @@ export type LocalTurn = {
   dispatches?: OrchestratorDispatch[];
   runs: AgentRunView[];
   createdAt: string;
+  pinnedContextAt?: string;
 };
 
 export type BackendPromptDebug = {
@@ -192,6 +194,7 @@ export type GroupChatContext = {
     content: string;
     createdAt: string;
     runId?: string;
+    pinnedContextAt?: string;
   }>;
 };
 

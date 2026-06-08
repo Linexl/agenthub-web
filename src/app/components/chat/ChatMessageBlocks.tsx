@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
+  Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   FileText,
+  Pin,
+  RefreshCcw,
   ShieldAlert,
 } from 'lucide-react';
 import { AGENTS, ORCHESTRATOR_AGENT_ID, eventLabel, eventText, resolveAgentIdentity } from '../../agenthub';
@@ -69,6 +73,77 @@ function formatFullTime(iso: string) {
 
 function pad2(value: number) {
   return String(value).padStart(2, '0');
+}
+
+function MessageActions({
+  copyText,
+  pinned,
+  canRegenerate,
+  onRegenerate,
+  onToggleContextPin,
+}: {
+  copyText: string;
+  pinned?: boolean;
+  canRegenerate?: boolean;
+  onRegenerate?: () => void;
+  onToggleContextPin?: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  async function copyMessage() {
+    if (!copyText.trim()) return;
+    try {
+      await navigator.clipboard.writeText(copyText);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1200);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1 rounded-md border border-border bg-background/95 p-1 shadow-sm opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+      <button
+        type="button"
+        onClick={copyMessage}
+        className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        title={copied ? '已复制' : '复制'}
+        aria-label={copied ? '已复制' : '复制'}
+      >
+        {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+      </button>
+      <button
+        type="button"
+        onClick={onRegenerate}
+        disabled={!canRegenerate || !onRegenerate}
+        className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
+        title="重新生成"
+        aria-label="重新生成"
+      >
+        <RefreshCcw className="h-3.5 w-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={onToggleContextPin}
+        disabled={!onToggleContextPin}
+        className={`flex h-6 w-6 items-center justify-center rounded hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 ${
+          pinned ? 'text-blue-600' : 'text-muted-foreground hover:text-foreground'
+        }`}
+        title={pinned ? '取消长期上下文' : '固定为长期上下文'}
+        aria-label={pinned ? '取消长期上下文' : '固定为长期上下文'}
+      >
+        <Pin className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+}
+
+function turnCopyText(turn: LocalTurn) {
+  const parts = [turn.userMessage.trim()];
+  if (turn.dispatches?.length) {
+    parts.push(...turn.dispatches.map((dispatch) => `@${dispatch.agentName} - ${dispatch.title}\n${dispatch.instruction}`));
+  }
+  return parts.filter(Boolean).join('\n\n');
 }
 
 function displayEventLabel(event: AgentRunView['events'][number]) {
@@ -356,8 +431,11 @@ export function RunBlock({
   showThoughtProcess,
   nowMs,
   conversationId,
+  turnId,
   orchestratorAvatar,
   onReadArtifact,
+  onRegenerate,
+  onToggleContextPin,
 }: {
   run: AgentRunView;
   backendPrompt?: BackendPromptDebug;
@@ -366,8 +444,11 @@ export function RunBlock({
   showThoughtProcess: boolean;
   nowMs: number;
   conversationId: string;
+  turnId: string;
   orchestratorAvatar?: Pick<OrchestratorSettings, 'avatarIcon' | 'avatarColor'>;
   onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
+  onRegenerate?: () => void;
+  onToggleContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
 }) {
   const hasThought = showThoughtProcess && Boolean(run.thoughtContent.trim());
   const hasContent = Boolean(run.content.trim());
@@ -454,7 +535,7 @@ export function RunBlock({
         </div>
         {debugMode && promptSnapshot ? <RunPromptDebugBlock snapshot={promptSnapshot} /> : null}
         <div className="space-y-2">
-          <div className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card">
+          <div className="group/message relative overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card pb-8">
             {hasThought ? (
               <div className="border-b border-indigo-100 bg-indigo-50/70 text-indigo-950">
                 <button
@@ -489,6 +570,13 @@ export function RunBlock({
                 ))}
               </div>
             ) : null}
+            <MessageActions
+              copyText={displayContent || run.content || run.thoughtContent}
+              pinned={Boolean(run.pinnedContextAt)}
+              canRegenerate={run.status !== 'running'}
+              onRegenerate={onRegenerate}
+              onToggleContextPin={() => onToggleContextPin({ conversationId, turnId, runId: run.runId })}
+            />
           </div>
           {artifacts.length > 0 ? (
             <ArtifactMessageBubble artifacts={artifacts} onPreview={setPreviewArtifact} />
@@ -520,11 +608,19 @@ export function UserTurnBlock({
   turn,
   orchestratorAvatar,
   nowMs,
+  conversationId,
+  onRegenerate,
+  onToggleContextPin,
 }: {
   turn: LocalTurn;
   orchestratorAvatar?: Pick<OrchestratorSettings, 'avatarIcon' | 'avatarColor'>;
   nowMs: number;
+  conversationId: string;
+  onRegenerate: (turn: LocalTurn) => void;
+  onToggleContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
 }) {
+  const copyText = turnCopyText(turn);
+
   if (turn.kind === 'orchestrator' || turn.kind === 'system') {
     return (
       <div className="relative">
@@ -537,9 +633,15 @@ export function UserTurnBlock({
               已完成 · <ToggleTime iso={turn.createdAt} nowMs={nowMs} />
             </span>
           </div>
-          <div className="rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3 text-sm leading-relaxed text-card-foreground">
+          <div className="group/message relative rounded-2xl rounded-tl-md border border-border bg-card px-4 pb-10 pt-3 text-sm leading-relaxed text-card-foreground">
             {turn.userMessage ? <div className="whitespace-pre-wrap">{turn.userMessage}</div> : null}
             {turn.dispatches?.length ? <DispatchCards dispatches={turn.dispatches} /> : null}
+            <MessageActions
+              copyText={copyText}
+              pinned={Boolean(turn.pinnedContextAt)}
+              canRegenerate={false}
+              onToggleContextPin={() => onToggleContextPin({ conversationId, turnId: turn.id })}
+            />
           </div>
         </div>
         {turn.kind === 'orchestrator' && orchestratorAvatar ? (
@@ -569,7 +671,7 @@ export function UserTurnBlock({
             <ToggleTime iso={turn.createdAt} nowMs={nowMs} />
           </span>
         </div>
-        <div className="rounded-2xl rounded-tr-md bg-blue-500 px-4 py-3 text-sm leading-relaxed text-white">
+        <div className="group/message relative rounded-2xl rounded-tr-md bg-blue-500 px-4 pb-10 pt-3 text-sm leading-relaxed text-white">
           {turn.userMessage ? <div className="whitespace-pre-wrap">{turn.userMessage}</div> : null}
           {turn.attachments?.length ? (
             <div className={turn.userMessage ? 'mt-3 grid gap-2 sm:grid-cols-2' : 'grid gap-2 sm:grid-cols-2'}>
@@ -578,6 +680,13 @@ export function UserTurnBlock({
               ))}
             </div>
           ) : null}
+          <MessageActions
+            copyText={copyText}
+            pinned={Boolean(turn.pinnedContextAt)}
+            canRegenerate={Boolean(turn.userMessage.trim())}
+            onRegenerate={() => onRegenerate(turn)}
+            onToggleContextPin={() => onToggleContextPin({ conversationId, turnId: turn.id })}
+          />
         </div>
       </div>
       <div className="absolute -right-11 top-0 h-8 w-8 rounded-full bg-gradient-to-br from-purple-400 to-pink-400" />
