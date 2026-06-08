@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, KeyboardEvent, ReactNode, forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, KeyboardEvent, ReactNode, SyntheticEvent, forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AtSign,
   Bot,
@@ -276,9 +276,53 @@ export function ChatArea({
       setMentionPickerOpen(false);
       return;
     }
-    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (event.nativeEvent.isComposing) return;
+    if (handleMentionKeyDown(event)) return;
+    if (event.key !== 'Enter' || event.shiftKey) return;
     event.preventDefault();
     sendCurrentPrompt();
+  }
+
+  function handleMentionKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    const textarea = event.currentTarget;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+
+    if ((event.key === 'Backspace' || event.key === 'Delete') && start !== end) {
+      const adjusted = expandSelectionToMentionEdges(prompt, start, end, mentionableAgents);
+      if (adjusted.start !== start || adjusted.end !== end) {
+        event.preventDefault();
+        replacePromptRange(adjusted.start, adjusted.end, '');
+        return true;
+      }
+      return false;
+    }
+
+    if (event.key === 'Backspace') {
+      const mention = findMentionForBackspace(prompt, start, mentionableAgents);
+      if (!mention) return false;
+      event.preventDefault();
+      replacePromptRange(mention.start, mention.end, '');
+      return true;
+    }
+
+    if (event.key === 'Delete') {
+      const mention = findMentionForDelete(prompt, start, mentionableAgents);
+      if (!mention) return false;
+      event.preventDefault();
+      replacePromptRange(mention.start, mention.end, '');
+      return true;
+    }
+
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const nextCursor = getMentionNavigationCursor(prompt, start, end, event.key, mentionableAgents);
+      if (nextCursor === undefined) return false;
+      event.preventDefault();
+      setPromptCursor(nextCursor);
+      return true;
+    }
+
+    return false;
   }
 
   function handlePromptChange(event: ChangeEvent<HTMLTextAreaElement>) {
@@ -294,6 +338,20 @@ export function ChatArea({
     if (!promptHighlightRef.current || !promptTextareaRef.current) return;
     promptHighlightRef.current.scrollTop = promptTextareaRef.current.scrollTop;
     promptHighlightRef.current.scrollLeft = promptTextareaRef.current.scrollLeft;
+  }
+
+  function handlePromptSelect(event: SyntheticEvent<HTMLTextAreaElement>) {
+    const textarea = event.currentTarget;
+    const adjusted = normalizeSelectionAroundMentions(
+      prompt,
+      textarea.selectionStart,
+      textarea.selectionEnd,
+      mentionableAgents,
+    );
+    if (!adjusted || (adjusted.start === textarea.selectionStart && adjusted.end === textarea.selectionEnd)) return;
+    requestAnimationFrame(() => {
+      promptTextareaRef.current?.setSelectionRange(adjusted.start, adjusted.end);
+    });
   }
 
   function addMention(agent: MentionableAgent) {
@@ -325,6 +383,18 @@ export function ChatArea({
       const nextCursorPosition = start + emoji.length;
       textarea.setSelectionRange(nextCursorPosition, nextCursorPosition);
     });
+  }
+
+  function replacePromptRange(start: number, end: number, replacement: string) {
+    const nextPrompt = `${prompt.slice(0, start)}${replacement}${prompt.slice(end)}`;
+    const nextCursor = start + replacement.length;
+    setPrompt(nextPrompt);
+    requestAnimationFrame(() => setPromptCursor(nextCursor));
+  }
+
+  function setPromptCursor(cursor: number) {
+    promptTextareaRef.current?.focus();
+    promptTextareaRef.current?.setSelectionRange(cursor, cursor);
   }
 
   async function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
@@ -634,6 +704,7 @@ export function ChatArea({
               onChange={handlePromptChange}
               onKeyDown={handlePromptKeyDown}
               onScroll={handlePromptScroll}
+              onSelect={handlePromptSelect}
               placeholder={session ? '输入消息，使用 @ 提及 Agent' : '请先创建会话。'}
               className="relative z-10 min-h-[96px] w-full resize-none bg-transparent px-4 py-3 text-sm text-transparent caret-foreground outline-none placeholder:text-muted-foreground"
             />
@@ -1019,7 +1090,7 @@ function renderMentionPieces(text: string, agents: MentionableAgent[]) {
     piece.agent ? (
       <span
         key={`${piece.text}-${index}`}
-        className="rounded bg-blue-50 font-medium text-blue-700 ring-1 ring-blue-200"
+        className="rounded bg-[linear-gradient(90deg,transparent_0_2px,rgb(239_246_255)_2px_calc(100%-2px),transparent_calc(100%-2px))] font-medium text-blue-700 ring-1 ring-inset ring-blue-200"
       >
         {piece.text}
       </span>
@@ -1072,6 +1143,88 @@ function extractMentionedAgentIds(text: string, agents: MentionableAgent[]) {
   }
 
   return Array.from(ids);
+}
+
+function findMentionRanges(text: string, agents: MentionableAgent[]) {
+  const sortedAgents = [...agents].sort((left, right) => right.name.length - left.name.length);
+  const ranges: Array<{ start: number; end: number; agent: MentionableAgent }> = [];
+  let cursor = 0;
+
+  while (cursor < text.length) {
+    const match = findMentionAt(text, cursor, sortedAgents);
+    if (match) {
+      ranges.push({ start: cursor, end: match.end, agent: match.agent });
+      cursor = match.end;
+    } else {
+      cursor += 1;
+    }
+  }
+
+  return ranges;
+}
+
+function findMentionContainingCursor(text: string, cursor: number, agents: MentionableAgent[]) {
+  return findMentionRanges(text, agents).find((range) => cursor > range.start && cursor < range.end);
+}
+
+function findMentionForBackspace(text: string, cursor: number, agents: MentionableAgent[]) {
+  if (cursor <= 0) return undefined;
+  return findMentionRanges(text, agents).find((range) => cursor > range.start && cursor <= range.end);
+}
+
+function findMentionForDelete(text: string, cursor: number, agents: MentionableAgent[]) {
+  return findMentionRanges(text, agents).find((range) => cursor >= range.start && cursor < range.end);
+}
+
+function normalizeSelectionAroundMentions(
+  text: string,
+  start: number,
+  end: number,
+  agents: MentionableAgent[],
+) {
+  if (start === end) {
+    const range = findMentionContainingCursor(text, start, agents);
+    if (!range) return undefined;
+    const nextCursor = start - range.start < range.end - start ? range.start : range.end;
+    return { start: nextCursor, end: nextCursor };
+  }
+
+  return expandSelectionToMentionEdges(text, start, end, agents);
+}
+
+function expandSelectionToMentionEdges(text: string, start: number, end: number, agents: MentionableAgent[]) {
+  let nextStart = start;
+  let nextEnd = end;
+
+  findMentionRanges(text, agents).forEach((range) => {
+    const overlaps = nextStart < range.end && nextEnd > range.start;
+    if (!overlaps) return;
+    nextStart = Math.min(nextStart, range.start);
+    nextEnd = Math.max(nextEnd, range.end);
+  });
+
+  return { start: nextStart, end: nextEnd };
+}
+
+function getMentionNavigationCursor(
+  text: string,
+  start: number,
+  end: number,
+  key: 'ArrowLeft' | 'ArrowRight',
+  agents: MentionableAgent[],
+) {
+  if (start !== end) return undefined;
+  const ranges = findMentionRanges(text, agents);
+
+  if (key === 'ArrowLeft') {
+    const inside = ranges.find((range) => start > range.start && start <= range.end);
+    if (inside) return inside.start;
+    return undefined;
+  }
+
+  const inside = ranges.find((range) => start >= range.start && start < range.end);
+  if (inside) return inside.end;
+  return undefined;
 }
 
 function findMentionAt(text: string, start: number, agents: MentionableAgent[]) {
