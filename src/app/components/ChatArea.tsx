@@ -635,45 +635,48 @@ export function ChatArea({
               </p>
             </div>
           ) : (
-            session.turns.map((turn) => (
-              <section key={turn.id} className="space-y-3 px-11">
-                <UserTurnBlock turn={turn} />
-                <div className="space-y-3">
-                  {turn.kind === 'orchestrator' || turn.kind === 'system' || turn.targetAgentIds?.length === 0 ? null : turn.runs.length === 0 ? (
-                    <div className="relative">
-                      <div className="absolute -left-11 top-0 flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500">
-                        <Bot className="h-4 w-4 text-white" />
-                      </div>
-                      <div className="min-w-0 w-fit max-w-full">
-                        <div className="mb-2 flex items-center gap-2">
-                          <span className="text-sm font-medium">AgentHub</span>
-                          <span className="text-xs text-muted-foreground">waiting...</span>
+            session.turns.map((turn) => {
+              const hideUserTurn = turn.kind === 'dispatch' && !turn.userMessage && !turn.attachments?.length;
+              return (
+                <section key={turn.id} className="space-y-3 px-11">
+                  {hideUserTurn ? null : <UserTurnBlock turn={turn} />}
+                  <div className="space-y-3">
+                    {turn.kind === 'orchestrator' || turn.kind === 'system' || turn.targetAgentIds?.length === 0 ? null : turn.runs.length === 0 ? (
+                      <div className="relative">
+                        <div className="absolute -left-11 top-0 flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500">
+                          <Bot className="h-4 w-4 text-white" />
                         </div>
-                        <div className="w-fit rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3">
-                          <div className="flex items-center gap-1">
-                            <div className="h-2 w-2 animate-bounce rounded-full bg-gray-400" />
-                            <div className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:150ms]" />
-                            <div className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:300ms]" />
+                        <div className="min-w-0 w-fit max-w-full">
+                          <div className="mb-2 flex items-center gap-2">
+                            <span className="text-sm font-medium">AgentHub</span>
+                            <span className="text-xs text-muted-foreground">waiting...</span>
+                          </div>
+                          <div className="w-fit rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3">
+                            <div className="flex items-center gap-1">
+                              <div className="h-2 w-2 animate-bounce rounded-full bg-gray-400" />
+                              <div className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:150ms]" />
+                              <div className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:300ms]" />
+                            </div>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  ) : (
-                    turn.runs.map((run) => (
-                      <RunBlock
-                        key={run.runId}
-                        run={run}
-                        backendPrompt={turn.backendPrompt}
-                        customAgents={customAgents}
-                        debugMode={debugMode}
-                        conversationId={session.id}
-                        onReadArtifact={onReadArtifact}
-                      />
-                    ))
-                  )}
-                </div>
-              </section>
-            ))
+                    ) : (
+                      turn.runs.map((run) => (
+                        <RunBlock
+                          key={run.runId}
+                          run={run}
+                          backendPrompt={turn.backendPrompt}
+                          customAgents={customAgents}
+                          debugMode={debugMode}
+                          conversationId={session.id}
+                          onReadArtifact={onReadArtifact}
+                        />
+                      ))
+                    )}
+                  </div>
+                </section>
+              );
+            })
           )}
         </div>
       </div>

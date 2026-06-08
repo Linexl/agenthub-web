@@ -631,7 +631,7 @@ export default function App() {
 
     setSessions((current) => current.map((item) =>
       item.id === conversationId
-        ? appendUserTurn(item, userMessage, targetAgentIds, turnId, updatedAt, {
+        ? appendUserTurn(item, '', targetAgentIds, turnId, updatedAt, {
             agents: promptPlan.agents,
             prompt: promptPlan.prompt,
             userPrompt: userMessage,
