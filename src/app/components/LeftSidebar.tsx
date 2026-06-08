@@ -12,7 +12,6 @@ import {
   Archive,
   Search,
   Settings,
-  Sparkles,
   UsersRound,
   WifiOff,
   X,
@@ -199,8 +198,8 @@ export function LeftSidebar({
     <aside className="flex h-screen w-[280px] shrink-0 flex-col border-r border-border bg-card">
       <div className="border-b border-border p-4">
         <div className="mb-4 flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-purple-600">
-            <Sparkles className="h-5 w-5 text-white" />
+          <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-lg">
+            <img src="/icons/icon-256x256.png" alt="" className="h-full w-full object-cover" />
           </div>
           <div className="min-w-0">
             <h1 className="text-lg font-semibold leading-tight">AgentHub</h1>
