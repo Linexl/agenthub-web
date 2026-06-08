@@ -7,7 +7,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { AGENTS, ORCHESTRATOR_AGENT_ID, eventLabel, eventText, resolveAgentIdentity } from '../../agenthub';
-import { formatConversationTime, formatElapsedTime } from '../../time';
+import { formatConversationTime } from '../../time';
 import { BaseAgentLogo } from '../BaseAgentLogo';
 import { CustomAgentAvatar } from '../AgentAvatar';
 import { MarkdownMessage } from './MarkdownMessage';
@@ -29,13 +29,6 @@ import type {
   PermissionDecision,
   PermissionReview,
 } from '../../types';
-
-function statusLine(status: AgentRunView['status']) {
-  if (status === 'running') return '运行中';
-  if (status === 'error') return '失败';
-  if (status === 'cancelled') return '已取消';
-  return '已完成';
-}
 
 function displayEventLabel(event: AgentRunView['events'][number]) {
   if (event.type === 'stderr') return '标准错误';
@@ -337,7 +330,6 @@ export function RunBlock({
   const hasContent = Boolean(run.content.trim());
   const shouldAutoExpandThought = run.status === 'running' && hasThought && !hasContent;
   const [thoughtCollapsed, setThoughtCollapsed] = useState(!shouldAutoExpandThought);
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const importantEvents = run.events.filter((event) => {
     return (
       event.type === 'stderr' ||
@@ -365,12 +357,6 @@ export function RunBlock({
   }, [shouldAutoExpandThought]);
 
   useEffect(() => {
-    if (run.status !== 'running') return;
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [run.status]);
-
-  useEffect(() => {
     if (!agentInfoOpen) return;
 
     function closeOnOutsidePointer(event: PointerEvent) {
@@ -391,9 +377,7 @@ export function RunBlock({
     };
   }, [agentInfoOpen]);
 
-  const runMeta = run.status === 'running'
-    ? formatElapsedTime(run.createdAt, nowMs)
-    : `${statusLine(run.status)} · ${formatConversationTime(run.updatedAt)}`;
+  const runCompleted = run.status !== 'running';
 
   return (
     <div className="relative" ref={agentInfoRef}>
@@ -417,7 +401,6 @@ export function RunBlock({
       <div className="min-w-0 w-fit max-w-full">
         <div className="mb-2 flex items-center gap-2">
           <span className="text-sm font-medium">{identity.name}</span>
-          <span className="text-xs text-muted-foreground">{runMeta}</span>
         </div>
         {debugMode && promptSnapshot ? <RunPromptDebugBlock snapshot={promptSnapshot} /> : null}
         <div className="space-y-2">
@@ -460,6 +443,11 @@ export function RunBlock({
           {artifacts.length > 0 ? (
             <ArtifactMessageBubble artifacts={artifacts} onPreview={setPreviewArtifact} />
           ) : null}
+          {runCompleted ? (
+            <div className="flex items-center gap-2 px-1">
+              <span className="text-xs text-muted-foreground">{formatConversationTime(run.updatedAt)}</span>
+            </div>
+          ) : null}
         </div>
       </div>
       <ArtifactPreviewModal
@@ -498,11 +486,13 @@ export function UserTurnBlock({
             <span className="text-sm font-medium">
               {turn.kind === 'orchestrator' ? 'Orchestrator' : '系统'}
             </span>
-            <span className="text-xs text-muted-foreground">{formatConversationTime(turn.createdAt)}</span>
           </div>
           <div className="rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3 text-sm leading-relaxed text-card-foreground">
             {turn.userMessage ? <div className="whitespace-pre-wrap">{turn.userMessage}</div> : null}
             {turn.dispatches?.length ? <DispatchCards dispatches={turn.dispatches} /> : null}
+          </div>
+          <div className="mt-1 flex items-center gap-2 px-1">
+            <span className="text-xs text-muted-foreground">{formatConversationTime(turn.createdAt)}</span>
           </div>
         </div>
         {turn.kind === 'orchestrator' && orchestratorAvatar ? (
