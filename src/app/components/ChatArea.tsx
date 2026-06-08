@@ -717,7 +717,7 @@ export function ChatArea({
                       onToggleContextPin={onToggleMessageContextPin}
                     />
                   )}
-                  <div className="space-y-4">
+                  <div className="space-y-1">
                     {turn.kind === 'orchestrator' || turn.kind === 'system' || turn.targetAgentIds?.length === 0 ? null : turn.runs.length === 0 ? (
                       <div className="relative">
                         <div className="absolute -left-11 top-0 flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500">
