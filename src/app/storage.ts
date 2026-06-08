@@ -13,7 +13,13 @@ import type {
 const SESSIONS_KEY = 'agenthub.sessions.v2';
 const SETTINGS_KEY = 'agenthub.settings.v2';
 const CUSTOM_AGENTS_KEY = 'agenthub.customAgents.v1';
+const CHAT_UI_STATE_KEY = 'agenthub.chatUiState.v1';
 const LEGACY_SESSIONS_KEY = 'agenthub.sessions.v1';
+
+export type ChatUiState = {
+  activeSessionId: string;
+  messageScrollPositions: Record<string, number>;
+};
 
 export function loadSessions(): ChatSession[] {
   try {
@@ -63,6 +69,46 @@ export function loadCustomAgents(): CustomAgent[] {
 
 export function saveCustomAgents(agents: CustomAgent[]) {
   localStorage.setItem(CUSTOM_AGENTS_KEY, JSON.stringify(agents.map(normalizeCustomAgent).filter(Boolean)));
+}
+
+export function loadChatUiState(): ChatUiState {
+  try {
+    const raw = localStorage.getItem(CHAT_UI_STATE_KEY);
+    if (!raw) return createEmptyChatUiState();
+    return normalizeChatUiState(JSON.parse(raw));
+  } catch {
+    return createEmptyChatUiState();
+  }
+}
+
+export function saveChatUiState(state: ChatUiState) {
+  localStorage.setItem(CHAT_UI_STATE_KEY, JSON.stringify(normalizeChatUiState(state)));
+}
+
+function createEmptyChatUiState(): ChatUiState {
+  return {
+    activeSessionId: '',
+    messageScrollPositions: {},
+  };
+}
+
+function normalizeChatUiState(value: unknown): ChatUiState {
+  const record = asRecord(value);
+  const rawScrollPositions = asRecord(record?.messageScrollPositions);
+  const messageScrollPositions: Record<string, number> = {};
+
+  if (rawScrollPositions) {
+    Object.entries(rawScrollPositions).forEach(([sessionId, scrollTop]) => {
+      if (typeof sessionId !== 'string' || !sessionId.trim()) return;
+      if (typeof scrollTop !== 'number' || !Number.isFinite(scrollTop)) return;
+      messageScrollPositions[sessionId] = Math.max(0, Math.floor(scrollTop));
+    });
+  }
+
+  return {
+    activeSessionId: typeof record?.activeSessionId === 'string' ? record.activeSessionId : '',
+    messageScrollPositions,
+  };
 }
 
 function normalizeSettings(value: Partial<SettingsState> & { approveAll?: unknown; denyAll?: unknown; wsUrl?: unknown }): SettingsState {

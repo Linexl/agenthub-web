@@ -88,6 +88,8 @@ type ChatAreaProps = {
   onToggleRightPanel: () => void;
   onSelectAgent: (selection: AgentSelection) => void;
   onRenameSession: (sessionId: string, title: string) => void;
+  messageScrollTop?: number;
+  onMessageScrollPositionChange: (sessionId: string, scrollTop: number) => void;
 };
 
 type AttachmentDraft = {
@@ -159,6 +161,8 @@ export function ChatArea({
   onToggleRightPanel,
   onSelectAgent,
   onRenameSession,
+  messageScrollTop,
+  onMessageScrollPositionChange,
 }: ChatAreaProps) {
   const [prompt, setPrompt] = useState('');
   const [mentionTokens, setMentionTokens] = useState<MentionToken[]>([]);
@@ -175,6 +179,7 @@ export function ChatArea({
   const skipNextPromptSelectRef = useRef(false);
   const previousSessionIdRef = useRef<string | undefined>();
   const shouldStickToBottomRef = useRef(true);
+  const scrollSaveFrameRef = useRef<number | undefined>();
   const uploadTurnIdRef = useRef('');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -246,6 +251,7 @@ export function ChatArea({
       attachmentDraftsRef.current.forEach((item) => {
         if (item.objectUrl) URL.revokeObjectURL(item.objectUrl);
       });
+      if (scrollSaveFrameRef.current) window.cancelAnimationFrame(scrollSaveFrameRef.current);
     };
   }, []);
 
@@ -258,11 +264,21 @@ export function ChatArea({
 
     if (sessionChanged || shouldStickToBottomRef.current) {
       requestAnimationFrame(() => {
+        if (sessionChanged && messageScrollTop !== undefined) {
+          scrollElement.scrollTop = Math.min(
+            messageScrollTop,
+            Math.max(0, scrollElement.scrollHeight - scrollElement.clientHeight),
+          );
+          const distanceToBottom = scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight;
+          shouldStickToBottomRef.current = distanceToBottom < 120;
+          return;
+        }
+
         scrollElement.scrollTop = scrollElement.scrollHeight;
         shouldStickToBottomRef.current = true;
       });
     }
-  }, [session?.id, session?.updatedAt, session?.turns.length]);
+  }, [messageScrollTop, session?.id, session?.updatedAt, session?.turns.length]);
 
   useLayoutEffect(() => {
     setEditingTitle(false);
@@ -291,6 +307,13 @@ export function ChatArea({
     if (!scrollElement) return;
     const distanceToBottom = scrollElement.scrollHeight - scrollElement.scrollTop - scrollElement.clientHeight;
     shouldStickToBottomRef.current = distanceToBottom < 120;
+    const sessionId = session?.id;
+    if (!sessionId || sessionId === 'draft_new_session' || sessionId.startsWith('pending_')) return;
+    if (scrollSaveFrameRef.current) window.cancelAnimationFrame(scrollSaveFrameRef.current);
+    scrollSaveFrameRef.current = window.requestAnimationFrame(() => {
+      scrollSaveFrameRef.current = undefined;
+      onMessageScrollPositionChange(sessionId, scrollElement.scrollTop);
+    });
   }
 
   function sendCurrentPrompt() {

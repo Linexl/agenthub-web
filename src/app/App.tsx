@@ -27,12 +27,15 @@ import {
   uniqueAgentIds,
 } from './agenthub';
 import {
+  loadChatUiState,
   loadCustomAgents,
   loadSessions,
   loadSettings,
+  saveChatUiState,
   saveCustomAgents,
   saveSessions,
   saveSettings,
+  type ChatUiState,
 } from './storage';
 import type {
   AgentRunView,
@@ -57,8 +60,21 @@ const DRAFT_SESSION_ID = 'draft_new_session';
 export default function App() {
   const [settings, setSettings] = useState<SettingsState>(() => loadSettings());
   const [customAgents, setCustomAgents] = useState<CustomAgent[]>(() => loadCustomAgents());
-  const [sessions, setSessions] = useState<ChatSession[]>(() => loadSessions());
-  const [activeSessionId, setActiveSessionId] = useState(() => loadSessions()[0]?.id || '');
+  const initialSessionsRef = useRef<ChatSession[] | undefined>(undefined);
+  const initialChatUiStateRef = useRef<ChatUiState | undefined>(undefined);
+  if (!initialSessionsRef.current) initialSessionsRef.current = loadSessions();
+  if (!initialChatUiStateRef.current) initialChatUiStateRef.current = loadChatUiState();
+
+  const [sessions, setSessions] = useState<ChatSession[]>(() => initialSessionsRef.current || []);
+  const [activeSessionId, setActiveSessionId] = useState(() => {
+    const initialSessions = initialSessionsRef.current || [];
+    const savedSessionId = initialChatUiStateRef.current?.activeSessionId || '';
+    const savedSession = initialSessions.find((session) => session.id === savedSessionId && !session.archivedAt);
+    return savedSession?.id || orderSessions(initialSessions).find((session) => !session.archivedAt)?.id || '';
+  });
+  const [messageScrollPositions, setMessageScrollPositions] = useState<Record<string, number>>(
+    () => initialChatUiStateRef.current?.messageScrollPositions || {},
+  );
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
   const [connectionError, setConnectionError] = useState('');
   const [mainView, setMainView] = useState<'chat' | 'agents' | 'settings'>('chat');
@@ -106,6 +122,13 @@ export default function App() {
   useEffect(() => {
     saveSettings(settings);
   }, [settings]);
+
+  useEffect(() => {
+    saveChatUiState({
+      activeSessionId: isPersistableSessionId(activeSessionId) ? activeSessionId : '',
+      messageScrollPositions,
+    });
+  }, [activeSessionId, messageScrollPositions]);
 
   useEffect(() => {
     saveCustomAgents(customAgents);
@@ -304,6 +327,18 @@ export default function App() {
     requestWorkspaceFiles(sessionId);
   }
 
+  function saveMessageScrollPosition(sessionId: string, scrollTop: number) {
+    if (!isPersistableSessionId(sessionId)) return;
+    setMessageScrollPositions((current) => {
+      const nextScrollTop = Math.max(0, Math.floor(scrollTop));
+      if (current[sessionId] === nextScrollTop) return current;
+      return {
+        ...current,
+        [sessionId]: nextScrollTop,
+      };
+    });
+  }
+
   function markSessionRead(sessionId: string) {
     setSessions((current) =>
       current.map((session) =>
@@ -322,6 +357,7 @@ export default function App() {
       }
       return next;
     });
+    setMessageScrollPositions((current) => omitRecordKey(current, sessionId));
   }
 
   function archiveSession(sessionId: string) {
@@ -337,6 +373,7 @@ export default function App() {
       }
       return next;
     });
+    setMessageScrollPositions((current) => omitRecordKey(current, sessionId));
   }
 
   function restoreSession(sessionId: string) {
@@ -1022,6 +1059,8 @@ export default function App() {
           onToggleRightPanel={() => setRightPanelOpen((open) => !open)}
           onSelectAgent={selectAgent}
           onRenameSession={renameSession}
+          messageScrollTop={activeSession?.id ? messageScrollPositions[activeSession.id] : undefined}
+          onMessageScrollPositionChange={saveMessageScrollPosition}
         />
       )}
       {mainView === 'chat' && rightPanelOpen ? (
@@ -1294,4 +1333,15 @@ function orderArchivedSessions(sessions: ChatSession[]) {
       const rightTime = new Date(right.archivedAt || right.updatedAt).getTime();
       return rightTime - leftTime;
     });
+}
+
+function isPersistableSessionId(sessionId: string) {
+  return Boolean(sessionId && sessionId !== DRAFT_SESSION_ID && !sessionId.startsWith('pending_'));
+}
+
+function omitRecordKey<T>(record: Record<string, T>, key: string) {
+  if (!(key in record)) return record;
+  const next = { ...record };
+  delete next[key];
+  return next;
 }
