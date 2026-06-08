@@ -7,16 +7,23 @@ import { AgentsPage } from './components/AgentsPage';
 import { apiBaseUrl, apiUrl, openTurnEventSource, requestJson } from './api';
 import {
   applyPermissionEvent,
+  allMentionableAgents,
+  buildGroupChatContext,
   createId,
+  createOrchestratorPromptPlan,
   createPromptPlan,
   createRun,
   createSessionFromEvent,
   deriveTitle,
   ensureAgent,
   eventText,
+  getDefaultAgentId,
   isTextEvent,
   isThoughtEvent,
+  ORCHESTRATOR_AGENT_ID,
+  parseOrchestratorOutput,
   runStatusFromEvent,
+  uniqueAgentIds,
 } from './agenthub';
 import {
   loadCustomAgents,
@@ -34,6 +41,9 @@ import type {
   ChatSession,
   ConnectionStatus,
   CustomAgent,
+  LocalTurn,
+  MentionableAgent,
+  OrchestratorDispatch,
   PermissionDecision,
   ProxyEvent,
   AgentSelection,
@@ -55,6 +65,7 @@ export default function App() {
   ));
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const eventSourcesRef = useRef(new Map<string, EventSource>());
+  const sessionsRef = useRef(sessions);
   const activeSessionIdRef = useRef(activeSessionId);
   const mainViewRef = useRef(mainView);
 
@@ -87,6 +98,7 @@ export default function App() {
 
   useEffect(() => {
     saveSessions(sessions.filter((session) => !session.id.startsWith('pending_')));
+    sessionsRef.current = sessions;
   }, [sessions]);
 
   useEffect(() => {
@@ -320,21 +332,33 @@ export default function App() {
     await fetch(url, { method: 'DELETE' }).catch(() => undefined);
   }
 
-  async function sendPrompt(prompt: string, attachments: ChatAttachment[] = [], requestedTurnId?: string) {
+  async function sendPrompt(
+    prompt: string,
+    attachments: ChatAttachment[] = [],
+    requestedTurnId?: string,
+    mentionedAgentIds: string[] = [],
+  ) {
     const trimmed = prompt.trim();
     if ((!trimmed && attachments.length === 0) || !activeSession || activeSession.id.startsWith('pending_')) return;
 
     const turnId = requestedTurnId || createId('turn');
     const updatedAt = new Date().toISOString();
     let targetSession = activeSession;
+    const defaultAgentId = targetSession.defaultAgentId || getDefaultAgentId(settings.selectedAgents);
+    const explicitMentionedAgentIds = uniqueAgentIds(mentionedAgentIds);
+    const targetAgentIds = explicitMentionedAgentIds.length > 0 ? explicitMentionedAgentIds : [defaultAgentId];
 
     if (targetSession.id === DRAFT_SESSION_ID) {
       try {
         const event = await requestJson<ProxyEvent>(settings, '/api/conversations', {
           method: 'POST',
-          body: JSON.stringify({ agents: settings.selectedAgents }),
+          body: JSON.stringify({ agents: uniqueAgentIds([defaultAgentId, ...targetAgentIds]) }),
         });
-        targetSession = createSessionFromEvent(event);
+        targetSession = {
+          ...createSessionFromEvent(event),
+          defaultAgentId,
+          introducedAgentIds: [defaultAgentId],
+        };
         setSessions((current) => dedupeSessions([targetSession, ...current.filter((item) => item.id !== targetSession.id)]));
         setActiveSessionId(targetSession.id);
       } catch (error) {
@@ -343,13 +367,29 @@ export default function App() {
       }
     }
 
+    const nextIntroducedAgentIds = uniqueAgentIds([
+      ...(targetSession.introducedAgentIds?.length ? targetSession.introducedAgentIds : [defaultAgentId]),
+      ...targetAgentIds,
+    ]);
+    const isGroupMode = Boolean(targetSession.isGroupMode || nextIntroducedAgentIds.length > 1 || explicitMentionedAgentIds.length > 1);
+    const groupContextSession = {
+      ...targetSession,
+      introducedAgentIds: nextIntroducedAgentIds,
+      isGroupMode,
+    };
+    const groupChatContext = isGroupMode
+      ? buildGroupChatContext(groupContextSession, customAgents, nextIntroducedAgentIds)
+      : undefined;
     const promptPlan = createPromptPlan({
-      selectedAgents: settings.selectedAgents,
+      selectedAgents: targetAgentIds,
       customAgents,
       conversationId: targetSession.id,
       turnId,
       workspacePath: targetSession.workspacePath,
       userMessage: trimmed,
+      groupChatContext,
+      mentionedAgentIds: explicitMentionedAgentIds,
+      targetAgentIds,
       includePromptEnhancements: promptEnhancementsEnabled,
       includePlatformPrompt: targetSession.turns.length === 0,
       currentTime: updatedAt,
@@ -357,13 +397,22 @@ export default function App() {
 
     setSessions((current) => current.map((item) =>
       item.id === targetSession.id
-        ? appendUserTurn(item, trimmed, promptPlan.agents, turnId, updatedAt, {
+        ? appendUserTurn(item, trimmed, targetAgentIds, turnId, updatedAt, {
             agents: promptPlan.agents,
             prompt: promptPlan.prompt,
             userPrompt: trimmed,
             attachments,
             agentSnapshots: promptPlan.agentSnapshots,
-          }, attachments)
+          }, attachments, {
+            mentionedAgentIds: explicitMentionedAgentIds,
+            targetAgentIds,
+            defaultAgentId,
+            introducedAgentIds: nextIntroducedAgentIds,
+            isGroupMode,
+            kind: 'user',
+            originTurnId: turnId,
+            dispatchRound: 0,
+          })
         : item,
     ));
 
@@ -377,12 +426,13 @@ export default function App() {
           userPrompt: trimmed,
           attachments,
           agentSnapshots: promptPlan.agentSnapshots,
+          agentPrompts: promptPlan.agentPrompts,
           mode: 'parallel',
           approveAll: settings.toolApprovalMode === 'allow-all',
           denyAll: settings.toolApprovalMode === 'deny-all',
         }),
       });
-      openTurnStream(targetSession.id, turnId, response.streamUrl);
+      openTurnStream(targetSession.id, turnId, response.streamUrl, { orchestrateAfterDone: isGroupMode });
     } catch (error) {
       appendConversationError(targetSession.id, turnId, error instanceof Error ? error.message : String(error));
     }
@@ -396,6 +446,194 @@ export default function App() {
     }).catch((error: Error) => {
       appendConversationError(activeSession.id, createId('turn'), error.message);
     });
+  }
+
+  async function runOrchestrator(conversationId: string, completedTurnId: string) {
+    const session = sessionsRef.current.find((item) => item.id === conversationId);
+    if (!session?.isGroupMode) return;
+    const completedTurn = session.turns.find((turn) => turn.id === completedTurnId);
+    if (!completedTurn || completedTurn.kind === 'orchestrator') return;
+    const originTurnId = completedTurn.originTurnId || completedTurn.id;
+    const dispatchRound = (completedTurn.dispatchRound || 0) + 1;
+    if (dispatchRound > settings.orchestrator.maxDispatchRounds) {
+      appendSystemTurn(conversationId, `Orchestrator 调度已停止：超过最大调度轮数 ${settings.orchestrator.maxDispatchRounds}。`, originTurnId, dispatchRound);
+      return;
+    }
+
+    const introducedAgentIds = uniqueAgentIds(session.introducedAgentIds || []);
+    const dispatchableAgents = introducedAgentIds
+      .map((id) => resolveDispatchableAgent(id, customAgents))
+      .filter((agent): agent is MentionableAgent => Boolean(agent));
+    if (dispatchableAgents.length === 0) return;
+
+    const turnId = createId('turn');
+    const updatedAt = new Date().toISOString();
+    const groupChatContext = buildGroupChatContext(session, customAgents, introducedAgentIds);
+    const promptPlan = createOrchestratorPromptPlan({
+      orchestrator: settings.orchestrator,
+      conversationId,
+      turnId,
+      workspacePath: session.workspacePath,
+      groupChatContext,
+      dispatchableAgents,
+      currentTime: updatedAt,
+    });
+
+    setSessions((current) => current.map((item) =>
+      item.id === conversationId
+        ? appendUserTurn(item, 'Orchestrator 正在判断是否需要继续调度。', [ORCHESTRATOR_AGENT_ID], turnId, updatedAt, {
+            agents: promptPlan.agents,
+            prompt: promptPlan.prompt,
+            userPrompt: promptPlan.agentSnapshots[0]?.promptParts.userMessage || '',
+            agentSnapshots: promptPlan.agentSnapshots,
+          }, [], {
+            kind: 'orchestrator',
+            targetAgentIds: [ORCHESTRATOR_AGENT_ID],
+            originTurnId,
+            dispatchRound,
+          })
+        : item,
+    ));
+
+    try {
+      const response = await requestJson<{ streamUrl?: string }>(settings, `/api/conversations/${encodeURIComponent(conversationId)}/turns`, {
+        method: 'POST',
+        body: JSON.stringify({
+          turnId,
+          agents: promptPlan.agents,
+          prompt: promptPlan.prompt,
+          userPrompt: promptPlan.agentSnapshots[0]?.promptParts.userMessage || '',
+          agentSnapshots: promptPlan.agentSnapshots,
+          agentPrompts: promptPlan.agentPrompts,
+          mode: 'parallel',
+          approveAll: false,
+          denyAll: true,
+        }),
+      });
+      openTurnStream(conversationId, turnId, response.streamUrl, { parseOrchestratorAfterDone: true });
+    } catch (error) {
+      appendConversationError(conversationId, turnId, error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function handleOrchestratorTurnDone(conversationId: string, orchestratorTurnId: string) {
+    const session = sessionsRef.current.find((item) => item.id === conversationId);
+    const turn = session?.turns.find((item) => item.id === orchestratorTurnId);
+    const run = turn?.runs.find((item) => item.agent === ORCHESTRATOR_AGENT_ID) || turn?.runs[0];
+    if (!session || !turn || !run) return;
+
+    let output;
+    try {
+      output = parseOrchestratorOutput(run.content);
+    } catch (error) {
+      appendSystemTurn(
+        conversationId,
+        `Orchestrator 输出无法解析，群聊调度已停止：${error instanceof Error ? error.message : String(error)}`,
+        turn.originTurnId || orchestratorTurnId,
+        turn.dispatchRound,
+      );
+      return;
+    }
+
+    const dispatchableAgents = uniqueAgentIds(session.introducedAgentIds || [])
+      .map((id) => resolveDispatchableAgent(id, customAgents))
+      .filter((agent): agent is MentionableAgent => Boolean(agent));
+    const agentByName = new Map(dispatchableAgents.map((agent) => [agent.name.trim().toLowerCase(), agent]));
+    const originTurnId = turn.originTurnId || orchestratorTurnId;
+    const dispatchRound = turn.dispatchRound || 1;
+    const dispatchCounts = countDispatchesForOrigin(session, originTurnId);
+    const validDispatches = output.dispatches.flatMap((dispatch) => {
+      const agent = agentByName.get(dispatch.agentName.trim().toLowerCase());
+      if (!agent) return [];
+      if ((dispatchCounts.get(agent.id) || 0) >= settings.orchestrator.maxDispatchesPerAgent) return [];
+      return { dispatch, agent };
+    });
+    const ignoredCount = output.dispatches.length - validDispatches.length;
+    const displayMessage = ignoredCount > 0
+      ? `${output.displayMessage}\n\n已忽略 ${ignoredCount} 个不在当前群聊可调度范围或超过次数限制的调度项。`
+      : output.displayMessage;
+
+    appendOrchestratorDisplay(conversationId, orchestratorTurnId, displayMessage, validDispatches.map((item) => item.dispatch));
+    if (validDispatches.length === 0) return;
+    await runDispatchTurn(conversationId, originTurnId, dispatchRound, validDispatches);
+  }
+
+  async function runDispatchTurn(
+    conversationId: string,
+    originTurnId: string,
+    dispatchRound: number,
+    dispatchItems: Array<{ dispatch: OrchestratorDispatch; agent: MentionableAgent }>,
+  ) {
+    const session = sessionsRef.current.find((item) => item.id === conversationId);
+    if (!session) return;
+    const turnId = createId('turn');
+    const updatedAt = new Date().toISOString();
+    const targetAgentIds = uniqueAgentIds(dispatchItems.map((item) => item.agent.id));
+    const userMessage = dispatchItems
+      .map(({ dispatch }) => `@${dispatch.agentName} ${dispatch.title}\n${dispatch.instruction}`)
+      .join('\n\n');
+    const userMessagesByAgentId = Object.fromEntries(
+      dispatchItems.map(({ dispatch, agent }) => [
+        agent.id,
+        `调度任务：${dispatch.title}\n\n${dispatch.instruction}`,
+      ]),
+    );
+    const groupChatContext = buildGroupChatContext(session, customAgents, session.introducedAgentIds || targetAgentIds);
+    const promptPlan = createPromptPlan({
+      selectedAgents: targetAgentIds,
+      customAgents,
+      conversationId,
+      turnId,
+      workspacePath: session.workspacePath,
+      userMessage,
+      groupChatContext,
+      mentionedAgentIds: targetAgentIds,
+      targetAgentIds,
+      userMessagesByAgentId,
+      includePromptEnhancements: promptEnhancementsEnabled,
+      includePlatformPrompt: false,
+      currentTime: updatedAt,
+    });
+
+    setSessions((current) => current.map((item) =>
+      item.id === conversationId
+        ? appendUserTurn(item, userMessage, targetAgentIds, turnId, updatedAt, {
+            agents: promptPlan.agents,
+            prompt: promptPlan.prompt,
+            userPrompt: userMessage,
+            agentSnapshots: promptPlan.agentSnapshots,
+          }, [], {
+            kind: 'dispatch',
+            mentionedAgentIds: targetAgentIds,
+            targetAgentIds,
+            dispatches: dispatchItems.map((item) => item.dispatch),
+            originTurnId,
+            dispatchRound,
+            introducedAgentIds: uniqueAgentIds([...(item.introducedAgentIds || []), ...targetAgentIds]),
+            isGroupMode: true,
+          })
+        : item,
+    ));
+
+    try {
+      const response = await requestJson<{ streamUrl?: string }>(settings, `/api/conversations/${encodeURIComponent(conversationId)}/turns`, {
+        method: 'POST',
+        body: JSON.stringify({
+          turnId,
+          agents: promptPlan.agents,
+          prompt: promptPlan.prompt,
+          userPrompt: userMessage,
+          agentSnapshots: promptPlan.agentSnapshots,
+          agentPrompts: promptPlan.agentPrompts,
+          mode: 'parallel',
+          approveAll: settings.toolApprovalMode === 'allow-all',
+          denyAll: settings.toolApprovalMode === 'deny-all',
+        }),
+      });
+      openTurnStream(conversationId, turnId, response.streamUrl, { orchestrateAfterDone: true });
+    } catch (error) {
+      appendConversationError(conversationId, turnId, error instanceof Error ? error.message : String(error));
+    }
   }
 
   function respondToPermission(params: {
@@ -428,6 +666,31 @@ export default function App() {
     });
   }
 
+  function appendSystemTurn(conversationId: string, message: string, originTurnId?: string, dispatchRound?: number) {
+    setSessions((current) =>
+      current.map((session) =>
+        session.id === conversationId
+          ? appendSystemTurnToSession(session, message, originTurnId, dispatchRound)
+          : session,
+      ),
+    );
+  }
+
+  function appendOrchestratorDisplay(
+    conversationId: string,
+    turnId: string,
+    displayMessage: string,
+    dispatches: OrchestratorDispatch[],
+  ) {
+    setSessions((current) =>
+      current.map((session) =>
+        session.id === conversationId
+          ? updateOrchestratorTurn(session, turnId, displayMessage, dispatches)
+          : session,
+      ),
+    );
+  }
+
   async function requestWorkspaceFiles(conversationId?: string) {
     if (!conversationId || conversationId === DRAFT_SESSION_ID || conversationId.startsWith('pending_')) return;
     try {
@@ -447,7 +710,12 @@ export default function App() {
     });
   }
 
-  function openTurnStream(conversationId: string, turnId: string, streamUrl?: string) {
+  function openTurnStream(
+    conversationId: string,
+    turnId: string,
+    streamUrl?: string,
+    options: { orchestrateAfterDone?: boolean; parseOrchestratorAfterDone?: boolean } = {},
+  ) {
     const key = `${conversationId}:${turnId}`;
     eventSourcesRef.current.get(key)?.close();
     const source = openTurnEventSource(settings, conversationId, turnId, streamUrl);
@@ -463,6 +731,11 @@ export default function App() {
       source.close();
       eventSourcesRef.current.delete(key);
       requestWorkspaceFiles(conversationId);
+      if (options.parseOrchestratorAfterDone) {
+        void handleOrchestratorTurnDone(conversationId, turnId);
+      } else if (options.orchestrateAfterDone) {
+        void runOrchestrator(conversationId, turnId);
+      }
     });
     source.onerror = () => {
       setConnectionError(`SSE 事件流已断开：${apiBaseUrl(settings)}`);
@@ -515,8 +788,8 @@ export default function App() {
       return;
     }
 
-    setSessions((current) =>
-      current.map((session) => {
+    setSessions((current) => {
+      const next = current.map((session) => {
         if (session.id !== event.conversationId) return session;
         const updatedSession = applyEventToSession(session, event);
         if (event.type !== 'done') return updatedSession;
@@ -529,8 +802,10 @@ export default function App() {
           ...updatedSession,
           unreadCount: (updatedSession.unreadCount || 0) + 1,
         };
-      }),
-    );
+      });
+      sessionsRef.current = next;
+      return next;
+    });
 
     if (event.type === 'done' || event.type === 'cancelled') {
       requestWorkspaceFiles(event.conversationId);
@@ -680,17 +955,28 @@ function appendUserTurn(
   createdAt: string,
   backendPrompt?: BackendPromptDebug,
   attachments: ChatAttachment[] = [],
+  metadata: Partial<Pick<ChatSession, 'defaultAgentId' | 'introducedAgentIds' | 'isGroupMode'>> &
+    Partial<Pick<LocalTurn, 'kind' | 'mentionedAgentIds' | 'targetAgentIds' | 'dispatches' | 'originTurnId' | 'dispatchRound'>> = {},
 ): ChatSession {
   return {
     ...session,
     title: session.turns.length === 0 ? deriveTitle(userMessage) : session.title,
     agents: agents.reduce((items, agent) => ensureAgent(items, agent), session.agents),
+    defaultAgentId: metadata.defaultAgentId || session.defaultAgentId,
+    introducedAgentIds: metadata.introducedAgentIds || session.introducedAgentIds,
+    isGroupMode: typeof metadata.isGroupMode === 'boolean' ? metadata.isGroupMode : session.isGroupMode,
     updatedAt: createdAt,
     turns: [
       ...session.turns,
       {
         id: turnId,
         userMessage,
+        kind: metadata.kind || 'user',
+        mentionedAgentIds: metadata.mentionedAgentIds,
+        targetAgentIds: metadata.targetAgentIds,
+        dispatches: metadata.dispatches,
+        originTurnId: metadata.originTurnId,
+        dispatchRound: metadata.dispatchRound,
         attachments,
         backendPrompt,
         runs: [],
@@ -698,6 +984,68 @@ function appendUserTurn(
       },
     ],
   };
+}
+
+function appendSystemTurnToSession(
+  session: ChatSession,
+  message: string,
+  originTurnId?: string,
+  dispatchRound?: number,
+): ChatSession {
+  const createdAt = new Date().toISOString();
+  return {
+    ...session,
+    updatedAt: createdAt,
+    turns: [
+      ...session.turns,
+      {
+        id: createId('turn'),
+        userMessage: message,
+        kind: 'system',
+        originTurnId,
+        dispatchRound,
+        runs: [],
+        createdAt,
+      },
+    ],
+  };
+}
+
+function updateOrchestratorTurn(
+  session: ChatSession,
+  turnId: string,
+  displayMessage: string,
+  dispatches: OrchestratorDispatch[],
+): ChatSession {
+  const now = new Date().toISOString();
+  return {
+    ...session,
+    updatedAt: now,
+    turns: session.turns.map((turn) =>
+      turn.id === turnId
+        ? {
+            ...turn,
+            userMessage: displayMessage,
+            dispatches,
+          }
+        : turn,
+    ),
+  };
+}
+
+function resolveDispatchableAgent(agentId: string, customAgents: CustomAgent[]) {
+  return allMentionableAgents(customAgents).find((agent) => agent.id === agentId && !agent.isOrchestrator);
+}
+
+function countDispatchesForOrigin(session: ChatSession, originTurnId: string) {
+  const counts = new Map<string, number>();
+  for (const turn of session.turns) {
+    if (turn.originTurnId !== originTurnId || turn.kind !== 'dispatch') continue;
+    for (const agentId of turn.targetAgentIds || []) {
+      counts.set(agentId, (counts.get(agentId) || 0) + 1);
+    }
+  }
+  return counts;
 }
 
 function applyEventToRuns(

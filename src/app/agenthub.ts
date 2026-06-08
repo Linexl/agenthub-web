@@ -5,6 +5,10 @@ import type {
   ChatSession,
   ConversationAgent,
   CustomAgent,
+  GroupChatContext,
+  MentionableAgent,
+  OrchestratorOutput,
+  OrchestratorSettings,
   PermissionRequest,
   PermissionResolution,
   PermissionReview,
@@ -12,6 +16,16 @@ import type {
 } from './types';
 import platformPrompt from '../../prompts/platform-prompt.md?raw';
 import everyTurnPrompt from '../../prompts/every-turn-prompt.md?raw';
+
+export const ORCHESTRATOR_AGENT_ID = 'agenthub_orchestrator';
+
+export const DEFAULT_ORCHESTRATOR_SYSTEM_PROMPT = [
+  '你是 AgentHub 群聊 Orchestrator，只负责判断当前群聊是否需要继续调度已引入的 Agent。',
+  '你只能从 dispatchableAgents 中选择 Agent，不能引入新 Agent，也不能调度自己。',
+  '如果当前任务已经完成或无需继续协作，返回空 dispatches。',
+  '必须只输出 JSON，不要输出 Markdown 代码块或额外解释。',
+  'JSON 结构：{"displayMessage":"可展示给用户的简短说明","dispatches":[{"agentName":"必须匹配可调度 Agent 名称","title":"任务标题","instruction":"发给该 Agent 的具体任务"}]}',
+].join('\n');
 
 export const AGENTS: AgentOption[] = [
   {
@@ -91,6 +105,9 @@ export function createSessionFromEvent(event: ProxyEvent): ChatSession {
     workspaceName: typeof event.workspaceName === 'string' ? event.workspaceName : id,
     workspacePath: typeof event.workspacePath === 'string' ? event.workspacePath : '',
     agents,
+    defaultAgentId: agents[0]?.agent || 'codex',
+    introducedAgentIds: [],
+    isGroupMode: false,
     createdAt: timestamp,
     updatedAt: typeof event.updatedAt === 'string' ? event.updatedAt : timestamp,
     turns: [],
@@ -126,6 +143,41 @@ export function ensureAgent(agents: ConversationAgent[], agent: string) {
       status: 'unknown',
     },
   ];
+}
+
+export function getDefaultAgentId(settingsAgents: string[]) {
+  return settingsAgents.find((agent) => agent !== ORCHESTRATOR_AGENT_ID) || 'codex';
+}
+
+export function allMentionableAgents(customAgents: CustomAgent[]): MentionableAgent[] {
+  return [
+    ...AGENTS.filter((agent) => !agent.isOrchestrator).map((agent) => ({
+      id: agent.id,
+      name: agent.name,
+      description: agent.description,
+      baseAgentId: agent.id,
+      isOrchestrator: false,
+    })),
+    ...customAgents.map((agent) => {
+      const baseAgent = findBaseAgent(agent.baseAgentId);
+      return {
+        id: agent.id,
+        name: agent.name,
+        description: agent.description || baseAgent.description,
+        baseAgentId: baseAgent.id,
+        customAgent: agent,
+        isOrchestrator: false,
+      };
+    }),
+  ];
+}
+
+export function resolveMentionableAgent(agentId: string, customAgents: CustomAgent[]): MentionableAgent | undefined {
+  return allMentionableAgents(customAgents).find((agent) => agent.id === agentId);
+}
+
+export function uniqueAgentIds(agentIds: string[]) {
+  return [...new Set(agentIds.filter((agentId) => agentId && agentId !== ORCHESTRATOR_AGENT_ID))];
 }
 
 export function resolveAgentIdentity({
@@ -220,6 +272,10 @@ export function createPromptPlan({
   turnId,
   workspacePath,
   userMessage,
+  groupChatContext,
+  mentionedAgentIds = [],
+  targetAgentIds,
+  userMessagesByAgentId,
   includePromptEnhancements = true,
   includePlatformPrompt = false,
   currentTime = nowIso(),
@@ -230,12 +286,21 @@ export function createPromptPlan({
   turnId: string;
   workspacePath?: string;
   userMessage: string;
+  groupChatContext?: GroupChatContext;
+  mentionedAgentIds?: string[];
+  targetAgentIds?: string[];
+  userMessagesByAgentId?: Record<string, string>;
   includePromptEnhancements?: boolean;
   includePlatformPrompt?: boolean;
   currentTime?: string;
 }) {
-  const selected = selectedAgents.length > 0 ? [...new Set(selectedAgents)] : ['codex'];
+  const selected = uniqueAgentIds((targetAgentIds || selectedAgents).length > 0 ? (targetAgentIds || selectedAgents) : ['codex']);
   const customAgentById = new Map(customAgents.map((agent) => [agent.id, agent]));
+  const mentionableAgents = allMentionableAgents(customAgents);
+  const agentNamesById = new Map(mentionableAgents.map((agent) => [agent.id, agent.name]));
+  const mentionedAgentNames = mentionedAgentIds.map((id) => agentNamesById.get(id) || id).join(', ') || '无显式指定';
+  const targetAgentNames = selected.map((id) => agentNamesById.get(id) || id).join(', ');
+  const groupChatContextText = groupChatContext ? renderGroupChatContext(groupChatContext) : '当前不是群聊上下文。';
   const snapshots = selected.map((agentId) =>
     createAgentPromptSnapshot({
       selectedAgentId: agentId,
@@ -243,7 +308,10 @@ export function createPromptPlan({
       conversationId,
       turnId,
       workspacePath,
-      userMessage,
+      userMessage: userMessagesByAgentId?.[agentId] || userMessage,
+      mentionedAgentNames,
+      targetAgentNames,
+      groupChatContextText,
       includePromptEnhancements,
       includePlatformPrompt: includePromptEnhancements && includePlatformPrompt,
       currentTime,
@@ -256,6 +324,9 @@ export function createPromptPlan({
       turnId,
       workspacePath,
       userMessage,
+      mentionedAgentNames,
+      targetAgentNames,
+      groupChatContextText,
       includePromptEnhancements,
       includePlatformPrompt: includePromptEnhancements && includePlatformPrompt,
       currentTime,
@@ -263,9 +334,78 @@ export function createPromptPlan({
   ];
 
   return {
-    agents: [...new Set(safeSnapshots.map((snapshot) => snapshot.baseAgentId))],
+    agents: safeSnapshots.map((snapshot) => snapshot.agentId),
     prompt: safeSnapshots[0]?.finalPrompt || userMessage,
     agentSnapshots: safeSnapshots,
+    agentPrompts: safeSnapshots.map((snapshot) => ({
+      agent: snapshot.agentId,
+      baseAgent: snapshot.baseAgentId,
+      prompt: snapshot.finalPrompt,
+    })),
+  };
+}
+
+export function createOrchestratorPromptPlan({
+  orchestrator,
+  conversationId,
+  turnId,
+  workspacePath,
+  groupChatContext,
+  dispatchableAgents,
+  currentTime = nowIso(),
+}: {
+  orchestrator: OrchestratorSettings;
+  conversationId: string;
+  turnId: string;
+  workspacePath?: string;
+  groupChatContext: GroupChatContext;
+  dispatchableAgents: MentionableAgent[];
+  currentTime?: string;
+}) {
+  const baseAgent = findBaseAgent(orchestrator.baseAgentId);
+  const input = {
+    systemPrompt: orchestrator.systemPrompt,
+    groupChatContext,
+    dispatchableAgents: dispatchableAgents.map((agent) => ({
+      id: agent.id,
+      name: agent.name,
+      description: agent.description,
+    })),
+  };
+  const userMessage = JSON.stringify(input, null, 2);
+  const snapshot: AgentPromptSnapshot = {
+    agentId: ORCHESTRATOR_AGENT_ID,
+    baseAgentId: baseAgent.id,
+    name: 'Orchestrator',
+    provider: baseAgent.provider,
+    runtime: baseAgent.runtime,
+    finalSystemPrompt: orchestrator.systemPrompt,
+    finalPrompt: buildFinalPrompt(orchestrator.systemPrompt, userMessage),
+    promptParts: {
+      platform: '',
+      everyTurn: '',
+      customAgent: orchestrator.systemPrompt,
+      userMessage,
+    },
+    enabledTools: [],
+    permissionBoundary: baseAgent.permissionBoundary,
+  };
+
+  return {
+    agents: [ORCHESTRATOR_AGENT_ID],
+    prompt: snapshot.finalPrompt,
+    agentSnapshots: [snapshot],
+    agentPrompts: [
+      {
+        agent: ORCHESTRATOR_AGENT_ID,
+        baseAgent: baseAgent.id,
+        prompt: snapshot.finalPrompt,
+      },
+    ],
+    currentTime,
+    workspacePath,
+    conversationId,
+    turnId,
   };
 }
 
@@ -276,6 +416,9 @@ function createAgentPromptSnapshot({
   turnId,
   workspacePath,
   userMessage,
+  mentionedAgentNames,
+  targetAgentNames,
+  groupChatContextText,
   includePromptEnhancements,
   includePlatformPrompt,
   currentTime,
@@ -286,6 +429,9 @@ function createAgentPromptSnapshot({
   turnId: string;
   workspacePath?: string;
   userMessage: string;
+  mentionedAgentNames: string;
+  targetAgentNames: string;
+  groupChatContextText: string;
   includePromptEnhancements: boolean;
   includePlatformPrompt: boolean;
   currentTime: string;
@@ -298,6 +444,9 @@ function createAgentPromptSnapshot({
     turn_id: turnId,
     workspace_path: workspacePath || '',
     current_time: currentTime,
+    mentioned_agents: mentionedAgentNames,
+    target_agents: targetAgentNames,
+    group_chat_context: groupChatContextText,
   });
   const customAgentPrompt = includePromptEnhancements ? customAgent?.systemPrompt.trim() || '' : '';
   const promptParts = {
@@ -325,6 +474,104 @@ function createAgentPromptSnapshot({
     enabledTools: normalizeEnabledTools(baseAgent, customAgent),
     permissionBoundary: baseAgent.permissionBoundary,
   };
+}
+
+export function buildGroupChatContext(
+  session: ChatSession,
+  customAgents: CustomAgent[],
+  introducedAgentIds = session.introducedAgentIds || [],
+): GroupChatContext {
+  const mentionableAgents = allMentionableAgents(customAgents);
+  const agentById = new Map(mentionableAgents.map((agent) => [agent.id, agent]));
+  const introducedAgents = uniqueAgentIds(introducedAgentIds).flatMap((id) => {
+    const agent = agentById.get(id);
+    if (!agent) return [];
+    return {
+      id: agent.id,
+      name: agent.name,
+      description: agent.description,
+    };
+  });
+
+  const messages = session.turns.flatMap((turn) => {
+    const userMessages = turn.userMessage
+      ? [{
+          id: turn.id,
+          role: turn.kind === 'orchestrator' ? 'orchestrator' as const : turn.kind === 'system' ? 'system' as const : 'user' as const,
+          content: turn.userMessage,
+          createdAt: turn.createdAt,
+        }]
+      : [];
+    const runMessages = turn.runs.flatMap((run) => {
+      const snapshot = findAgentSnapshot(run.agent, turn.backendPrompt?.agentSnapshots);
+      const agentId = snapshot?.agentId || run.agent;
+      const agent = agentById.get(agentId);
+      const content = run.content.trim();
+      if (!content) return [];
+      return {
+        id: `${turn.id}:${run.runId}`,
+        role: agentId === ORCHESTRATOR_AGENT_ID ? 'orchestrator' as const : 'agent' as const,
+        agentId,
+        agentName: agentId === ORCHESTRATOR_AGENT_ID ? 'Orchestrator' : agent?.name || snapshot?.name || run.agent,
+        content,
+        createdAt: run.updatedAt,
+        runId: run.runId,
+      };
+    });
+    return [...userMessages, ...runMessages];
+  });
+
+  return {
+    groupConversationId: session.id,
+    introducedAgents,
+    messages,
+  };
+}
+
+export function renderGroupChatContext(context: GroupChatContext) {
+  return JSON.stringify({
+    groupConversationId: context.groupConversationId,
+    introducedAgents: context.introducedAgents,
+    messages: context.messages.slice(-40),
+  }, null, 2);
+}
+
+export function parseOrchestratorOutput(content: string): OrchestratorOutput {
+  const text = content.trim();
+  const jsonText = extractJsonText(text);
+  const parsed = JSON.parse(jsonText) as Partial<OrchestratorOutput>;
+  const dispatches = Array.isArray(parsed.dispatches)
+    ? parsed.dispatches.flatMap((item) => {
+        if (!item || typeof item !== 'object') return [];
+        const record = item as Record<string, unknown>;
+        const agentName = typeof record.agentName === 'string' ? record.agentName.trim() : '';
+        const title = typeof record.title === 'string' ? record.title.trim() : '';
+        const instruction = typeof record.instruction === 'string' ? record.instruction.trim() : '';
+        if (!agentName || !instruction) return [];
+        return {
+          agentName,
+          title: title || '继续处理',
+          instruction,
+        };
+      })
+    : [];
+  return {
+    displayMessage: typeof parsed.displayMessage === 'string' && parsed.displayMessage.trim()
+      ? parsed.displayMessage.trim()
+      : dispatches.length > 0
+        ? '已安排下一轮协作。'
+        : '本次群聊调度已结束。',
+    dispatches,
+  };
+}
+
+function extractJsonText(text: string) {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced?.[1]) return fenced[1].trim();
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start >= 0 && end > start) return text.slice(start, end + 1);
+  return text;
 }
 
 function findBaseAgent(agentId: string): AgentOption {

@@ -1,4 +1,4 @@
-import { AGENTS } from './agenthub';
+import { AGENTS, DEFAULT_ORCHESTRATOR_SYSTEM_PROMPT } from './agenthub';
 import { normalizeApiBaseUrl } from './api';
 import type {
   AgentPromptSnapshot,
@@ -21,6 +21,12 @@ export const defaultSettings: SettingsState = {
   toolApprovalMode: 'allow-all',
   promptEnhancementsEnabled: true,
   debugMode: false,
+  orchestrator: {
+    baseAgentId: 'codex',
+    systemPrompt: DEFAULT_ORCHESTRATOR_SYSTEM_PROMPT,
+    maxDispatchRounds: 3,
+    maxDispatchesPerAgent: 3,
+  },
 };
 
 export function loadSessions(): ChatSession[] {
@@ -104,6 +110,30 @@ function normalizeSettings(value: Partial<SettingsState> & { approveAll?: unknow
         ? value.promptEnhancementsEnabled
         : defaultSettings.promptEnhancementsEnabled,
     debugMode: Boolean(value.debugMode),
+    orchestrator: normalizeOrchestratorSettings(value.orchestrator),
+  };
+}
+
+function normalizeOrchestratorSettings(value: unknown): SettingsState['orchestrator'] {
+  const record = asRecord(value);
+  const baseAgentId = typeof record?.baseAgentId === 'string' && AGENTS.some((agent) => agent.id === record.baseAgentId)
+    ? record.baseAgentId
+    : defaultSettings.orchestrator.baseAgentId;
+  const maxDispatchRounds = clampInteger(record?.maxDispatchRounds, 1, 8, defaultSettings.orchestrator.maxDispatchRounds);
+  const maxDispatchesPerAgent = clampInteger(
+    record?.maxDispatchesPerAgent,
+    1,
+    8,
+    defaultSettings.orchestrator.maxDispatchesPerAgent,
+  );
+  return {
+    baseAgentId,
+    systemPrompt:
+      typeof record?.systemPrompt === 'string' && record.systemPrompt.trim()
+        ? record.systemPrompt
+        : defaultSettings.orchestrator.systemPrompt,
+    maxDispatchRounds,
+    maxDispatchesPerAgent,
   };
 }
 
@@ -144,6 +174,11 @@ function normalizeSession(value: unknown): ChatSession {
     unreadCount: typeof record?.unreadCount === 'number' && Number.isFinite(record.unreadCount)
       ? Math.max(0, Math.floor(record.unreadCount))
       : 0,
+    defaultAgentId: typeof record?.defaultAgentId === 'string' ? record.defaultAgentId : undefined,
+    introducedAgentIds: Array.isArray(record?.introducedAgentIds)
+      ? record.introducedAgentIds.filter((agent): agent is string => typeof agent === 'string')
+      : [],
+    isGroupMode: Boolean(record?.isGroupMode),
     turns: Array.isArray(record?.turns) ? record.turns.map(normalizeTurn).filter(Boolean) : [],
     files: Array.isArray(record?.files) ? record.files.map(normalizeWorkspaceFile).filter(Boolean) : [],
     filesUpdatedAt: typeof record?.filesUpdatedAt === 'string' ? record.filesUpdatedAt : undefined,
@@ -195,8 +230,37 @@ function normalizeTurn(value: unknown): LocalTurn {
   return {
     id: typeof record?.id === 'string' ? record.id : '',
     userMessage: typeof record?.userMessage === 'string' ? record.userMessage : '',
+    kind:
+      record?.kind === 'orchestrator' || record?.kind === 'dispatch' || record?.kind === 'system'
+        ? record.kind
+        : 'user',
+    originTurnId: typeof record?.originTurnId === 'string' ? record.originTurnId : undefined,
+    dispatchRound:
+      typeof record?.dispatchRound === 'number' && Number.isFinite(record.dispatchRound)
+        ? Math.max(0, Math.floor(record.dispatchRound))
+        : undefined,
     attachments: Array.isArray(record?.attachments) ? record.attachments.map(normalizeAttachment).filter(Boolean) : [],
     backendPrompt: normalizeBackendPrompt(record?.backendPrompt),
+    mentionedAgentIds: Array.isArray(record?.mentionedAgentIds)
+      ? record.mentionedAgentIds.filter((agent): agent is string => typeof agent === 'string')
+      : [],
+    targetAgentIds: Array.isArray(record?.targetAgentIds)
+      ? record.targetAgentIds.filter((agent): agent is string => typeof agent === 'string')
+      : [],
+    dispatches: Array.isArray(record?.dispatches)
+      ? record.dispatches.flatMap((value) => {
+          const dispatch = asRecord(value);
+          if (!dispatch) return [];
+          const agentName = typeof dispatch.agentName === 'string' ? dispatch.agentName : '';
+          const instruction = typeof dispatch.instruction === 'string' ? dispatch.instruction : '';
+          if (!agentName || !instruction) return [];
+          return {
+            agentName,
+            title: typeof dispatch.title === 'string' ? dispatch.title : '继续处理',
+            instruction,
+          };
+        })
+      : [],
     runs: Array.isArray(record?.runs) ? record.runs.map(normalizeRun).filter(Boolean) : [],
     createdAt: timestamp,
   };
@@ -343,4 +407,9 @@ function normalizeAgentId(agentId: string) {
 
 function isCustomAgentId(agentId: string) {
   return /^custom_agent_[a-zA-Z0-9_-]+$/.test(agentId);
+}
+
+function clampInteger(value: unknown, min: number, max: number, fallback: number) {
+  const number = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : fallback;
+  return Math.max(min, Math.min(max, number));
 }

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { formatConversationTime } from '../time';
 import {
+  allMentionableAgents,
   countConversationAgents,
   ConversationAgentSummary,
   summarizeConversationAgents,
@@ -45,6 +46,7 @@ import type {
   ConnectionStatus,
   CustomAgent,
   AgentSelection,
+  MentionableAgent,
   PermissionDecision,
   SettingsState,
 } from '../types';
@@ -57,7 +59,7 @@ type ChatAreaProps = {
   customAgents: CustomAgent[];
   connectionStatus: ConnectionStatus;
   connectionError: string;
-  onSendPrompt: (prompt: string, attachments?: ChatAttachment[], turnId?: string) => void;
+  onSendPrompt: (prompt: string, attachments?: ChatAttachment[], turnId?: string, mentionedAgentIds?: string[]) => void;
   onEnsureUploadSession: () => Promise<ChatSession>;
   onUploadAttachment: (
     conversationId: string,
@@ -146,6 +148,8 @@ export function ChatArea({
   onRenameSession,
 }: ChatAreaProps) {
   const [prompt, setPrompt] = useState('');
+  const [mentionedAgentIds, setMentionedAgentIds] = useState<string[]>([]);
+  const [mentionPickerOpen, setMentionPickerOpen] = useState(false);
   const [attachmentDrafts, setAttachmentDrafts] = useState<AttachmentDraft[]>([]);
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
@@ -182,6 +186,15 @@ export function ChatArea({
   const activeAgents = useMemo(
     () => conversationAgents.filter((agent) => agent.active),
     [conversationAgents],
+  );
+  const mentionableAgents = useMemo(() => allMentionableAgents(customAgents), [customAgents]);
+  const mentionedAgents = useMemo(
+    () => mentionedAgentIds.flatMap((id) => mentionableAgents.find((agent) => agent.id === id) || []),
+    [mentionableAgents, mentionedAgentIds],
+  );
+  const availableMentionAgents = useMemo(
+    () => mentionableAgents.filter((agent) => !mentionedAgentIds.includes(agent.id)),
+    [mentionableAgents, mentionedAgentIds],
   );
   const singleConversationAgent = conversationAgents.length === 1 ? conversationAgents[0] : undefined;
   const connected = connectionStatus === 'connected';
@@ -240,13 +253,15 @@ export function ChatArea({
   function sendCurrentPrompt() {
     if (!canSend) return;
     const turnId = uploadTurnIdRef.current || undefined;
-    onSendPrompt(prompt, uploadedAttachments, turnId);
+    onSendPrompt(prompt, uploadedAttachments, turnId, mentionedAgentIds);
     attachmentDrafts.forEach((item) => {
       if (item.objectUrl) URL.revokeObjectURL(item.objectUrl);
     });
     setAttachmentDrafts([]);
     uploadTurnIdRef.current = '';
     setPrompt('');
+    setMentionedAgentIds([]);
+    setMentionPickerOpen(false);
   }
 
   function submit(event: FormEvent) {
@@ -255,9 +270,34 @@ export function ChatArea({
   }
 
   function handlePromptKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (mentionPickerOpen && event.key === 'Escape') {
+      event.preventDefault();
+      setMentionPickerOpen(false);
+      return;
+    }
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
     sendCurrentPrompt();
+  }
+
+  function handlePromptChange(event: ChangeEvent<HTMLTextAreaElement>) {
+    const nextPrompt = event.target.value;
+    setPrompt(nextPrompt);
+    const cursor = event.target.selectionStart;
+    if (isMentionTrigger(nextPrompt, cursor)) {
+      setMentionPickerOpen(true);
+    }
+  }
+
+  function addMention(agent: MentionableAgent) {
+    setMentionedAgentIds((current) => current.includes(agent.id) ? current : [...current, agent.id]);
+    setMentionPickerOpen(false);
+    setPrompt((current) => removeActiveMentionTrigger(current, promptTextareaRef.current?.selectionStart ?? current.length));
+    requestAnimationFrame(() => promptTextareaRef.current?.focus());
+  }
+
+  function removeMention(agentId: string) {
+    setMentionedAgentIds((current) => current.filter((id) => id !== agentId));
   }
 
   function insertEmoji(emoji: string) {
@@ -495,7 +535,7 @@ export function ChatArea({
               <section key={turn.id} className="space-y-3 px-11">
                 <UserTurnBlock turn={turn} />
                 <div className="space-y-3">
-                  {turn.runs.length === 0 ? (
+                  {turn.kind === 'orchestrator' || turn.kind === 'system' ? null : turn.runs.length === 0 ? (
                     <div className="relative">
                       <div className="absolute -left-11 top-0 flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500">
                         <Bot className="h-4 w-4 text-white" />
@@ -581,11 +621,32 @@ export function ChatArea({
           <textarea
             ref={promptTextareaRef}
             value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
+            onChange={handlePromptChange}
             onKeyDown={handlePromptKeyDown}
             placeholder={session ? '输入消息，使用 @ 提及 Agent' : '请先创建会话。'}
             className="min-h-[96px] w-full resize-none bg-transparent px-4 py-3 text-sm outline-none"
           />
+          {mentionedAgents.length > 0 ? (
+            <div className="flex flex-wrap gap-2 border-t border-border px-4 py-2">
+              {mentionedAgents.map((agent) => (
+                <span
+                  key={agent.id}
+                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border border-blue-200 bg-blue-50 px-2 text-xs font-medium text-blue-700"
+                >
+                  <span className="truncate">@{agent.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeMention(agent.id)}
+                    className="rounded p-0.5 hover:bg-blue-100"
+                    aria-label={`移除 ${agent.name}`}
+                    title="移除"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-2">
             <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
               <div className="flex items-center gap-2">
@@ -605,9 +666,25 @@ export function ChatArea({
                 >
                   <Paperclip className="h-4 w-4" />
                 </button>
-                <button type="button" className="rounded-lg p-2 transition-colors hover:bg-accent" title="提及 Agent">
-                  <AtSign className="h-4 w-4" />
-                </button>
+                <Popover open={mentionPickerOpen} onOpenChange={setMentionPickerOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className="rounded-lg p-2 transition-colors hover:bg-accent"
+                      title="提及 Agent"
+                      onClick={() => setMentionPickerOpen(true)}
+                    >
+                      <AtSign className="h-4 w-4" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" side="top" sideOffset={10} className="w-72 p-1.5">
+                    <AgentMentionList
+                      agents={availableMentionAgents}
+                      selectedCount={mentionedAgentIds.length}
+                      onSelect={addMention}
+                    />
+                  </PopoverContent>
+                </Popover>
                 <Popover>
                   <PopoverTrigger asChild>
                     <button type="button" className="rounded-lg p-2 transition-colors hover:bg-accent" title="表情">
@@ -754,6 +831,58 @@ function AgentListHoverCard({
   );
 }
 
+function AgentMentionList({
+  agents,
+  selectedCount,
+  onSelect,
+}: {
+  agents: MentionableAgent[];
+  selectedCount: number;
+  onSelect: (agent: MentionableAgent) => void;
+}) {
+  if (agents.length === 0) {
+    return (
+      <div className="px-3 py-2 text-sm text-muted-foreground">
+        {selectedCount > 0 ? '可选 Agent 已全部提及。' : '暂无可提及 Agent。'}
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-h-72 overflow-y-auto">
+      {agents.map((agent) => (
+        <button
+          key={agent.id}
+          type="button"
+          onClick={() => onSelect(agent)}
+          className="flex w-full items-start gap-2 rounded-md px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+        >
+          <AgentMentionAvatar agent={agent} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">@{agent.name}</span>
+            <span className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+              {agent.description}
+            </span>
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function AgentMentionAvatar({ agent }: { agent: MentionableAgent }) {
+  if (agent.customAgent) {
+    return (
+      <CustomAgentAvatar
+        agent={agent.customAgent}
+        className="h-7 w-7 rounded-md"
+        iconClassName="h-3.5 w-3.5 text-white"
+      />
+    );
+  }
+  return <BaseAgentLogo agentId={agent.baseAgentId} className="h-7 w-7 rounded-md" />;
+}
+
 function selectionForConversationAgent(agent: ConversationAgentSummary): AgentSelection {
   return agent.customAgent
     ? { type: 'custom', id: agent.id }
@@ -875,4 +1004,16 @@ function formatFileSize(size: number) {
   if (size >= 1024 * 1024) return `${(size / 1024 / 1024).toFixed(1)} MB`;
   if (size >= 1024) return `${Math.ceil(size / 1024)} KB`;
   return `${size} B`;
+}
+
+function isMentionTrigger(text: string, cursor: number) {
+  const beforeCursor = text.slice(0, cursor);
+  return /(^|\s)@$/.test(beforeCursor);
+}
+
+function removeActiveMentionTrigger(text: string, cursor: number) {
+  const beforeCursor = text.slice(0, cursor);
+  const afterCursor = text.slice(cursor);
+  const nextBeforeCursor = beforeCursor.replace(/(^|\s)@$/, '$1');
+  return `${nextBeforeCursor}${afterCursor}`;
 }

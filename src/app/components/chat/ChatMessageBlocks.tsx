@@ -444,6 +444,25 @@ export function UserTurnBlock({
 }: {
   turn: LocalTurn;
 }) {
+  if (turn.kind === 'orchestrator' || turn.kind === 'system') {
+    return (
+      <div className="relative">
+        <div className="min-w-0 w-fit max-w-full">
+          <div className="rounded-2xl rounded-tl-md border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm leading-relaxed text-indigo-950">
+            {turn.userMessage ? <div className="whitespace-pre-wrap">{turn.userMessage}</div> : null}
+            {turn.dispatches?.length ? <DispatchCards dispatches={turn.dispatches} /> : null}
+          </div>
+          <div className="mt-1 flex items-center gap-2 px-1">
+            <span className="text-xs text-muted-foreground">{formatConversationTime(turn.createdAt)}</span>
+          </div>
+        </div>
+        <div className="absolute -left-11 top-0 flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500">
+          <Bot className="h-4 w-4 text-white" />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="relative">
       <div className="ml-auto min-w-0 w-fit max-w-full">
@@ -462,6 +481,29 @@ export function UserTurnBlock({
         </div>
       </div>
       <div className="absolute -right-11 top-0 h-8 w-8 rounded-full bg-gradient-to-br from-purple-400 to-pink-400" />
+    </div>
+  );
+}
+
+function DispatchCards({ dispatches }: { dispatches: NonNullable<LocalTurn['dispatches']> }) {
+  return (
+    <div className="mt-3 grid gap-2">
+      {dispatches.map((dispatch, index) => (
+        <div
+          key={`${dispatch.agentName}-${index}`}
+          className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-slate-900 shadow-sm"
+        >
+          <div className="mb-1 flex items-center justify-between gap-3">
+            <span className="truncate text-xs font-semibold text-indigo-700">@{dispatch.agentName}</span>
+            <span className="shrink-0 rounded bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-700">
+              {dispatch.title}
+            </span>
+          </div>
+          <div className="whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
+            {dispatch.instruction}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

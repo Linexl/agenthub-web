@@ -70,8 +70,14 @@ export type AgentRunView = {
 export type LocalTurn = {
   id: string;
   userMessage: string;
+  kind?: 'user' | 'orchestrator' | 'dispatch' | 'system';
+  originTurnId?: string;
+  dispatchRound?: number;
   attachments?: ChatAttachment[];
   backendPrompt?: BackendPromptDebug;
+  mentionedAgentIds?: string[];
+  targetAgentIds?: string[];
+  dispatches?: OrchestratorDispatch[];
   runs: AgentRunView[];
   createdAt: string;
 };
@@ -95,6 +101,9 @@ export type ChatSession = {
   pinnedAt?: string;
   archivedAt?: string;
   unreadCount?: number;
+  defaultAgentId?: string;
+  introducedAgentIds?: string[];
+  isGroupMode?: boolean;
   turns: LocalTurn[];
   files?: WorkspaceFile[];
   filesUpdatedAt?: string;
@@ -138,6 +147,7 @@ export type AgentOption = {
   defaultTools?: string[];
   permissionBoundary?: 'read-only' | 'workspace-write' | 'full-access';
   builtIn?: boolean;
+  isOrchestrator?: boolean;
 };
 
 export type AgentPromptSnapshot = {
@@ -156,6 +166,51 @@ export type AgentPromptSnapshot = {
   };
   enabledTools: string[];
   permissionBoundary?: AgentOption['permissionBoundary'];
+};
+
+export type MentionableAgent = {
+  id: string;
+  name: string;
+  description: string;
+  baseAgentId: string;
+  customAgent?: CustomAgent;
+  isOrchestrator?: boolean;
+};
+
+export type GroupChatContext = {
+  groupConversationId: string;
+  introducedAgents: Array<{
+    id: string;
+    name: string;
+    description?: string;
+  }>;
+  messages: Array<{
+    id: string;
+    role: 'user' | 'agent' | 'orchestrator' | 'system';
+    agentId?: string;
+    agentName?: string;
+    content: string;
+    createdAt: string;
+    runId?: string;
+  }>;
+};
+
+export type OrchestratorSettings = {
+  baseAgentId: string;
+  systemPrompt: string;
+  maxDispatchRounds: number;
+  maxDispatchesPerAgent: number;
+};
+
+export type OrchestratorDispatch = {
+  agentName: string;
+  title: string;
+  instruction: string;
+};
+
+export type OrchestratorOutput = {
+  displayMessage: string;
+  dispatches: OrchestratorDispatch[];
 };
 
 export type AgentSelection =
@@ -182,4 +237,5 @@ export type SettingsState = {
   toolApprovalMode: 'allow-all' | 'deny-all';
   promptEnhancementsEnabled: boolean;
   debugMode: boolean;
+  orchestrator: OrchestratorSettings;
 };
