@@ -183,6 +183,7 @@ export function ChatArea({
     () => conversationAgents.filter((agent) => agent.active),
     [conversationAgents],
   );
+  const singleConversationAgent = conversationAgents.length === 1 ? conversationAgents[0] : undefined;
   const connected = connectionStatus === 'connected';
   const uploadedAttachments = attachmentDrafts.flatMap((item) => item.uploaded ? [item.uploaded] : []);
   const uploading = attachmentDrafts.some((item) => item.status === 'uploading');
@@ -411,31 +412,47 @@ export function ChatArea({
           <div className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
             <div className="flex items-center gap-1">
               <div className={`h-2 w-2 rounded-full ${connected ? 'bg-green-500' : 'bg-red-500'}`} />
-              <AgentListHoverCard
-                agents={conversationAgents}
-                emptyText="当前会话暂无 Agent"
-                summaryText={`当前对话共有 ${agentCounts.total} 个 agent`}
-                onSelectAgent={onSelectAgent}
-              >
-                <span className="cursor-default rounded px-1 py-0.5 hover:bg-muted">
-                  {agentCounts.total} agents
-                </span>
-              </AgentListHoverCard>
-              {agentCounts.active > 0 ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-500" />
+              {singleConversationAgent ? (
+                <AgentListHoverCard
+                  agents={conversationAgents}
+                  emptyText="当前会话暂无 Agent"
+                  summaryText={`当前对话 Agent：${singleConversationAgent.name}`}
+                  onSelectAgent={onSelectAgent}
+                >
+                  <span className="flex cursor-default items-center gap-1.5 rounded px-1 py-0.5 hover:bg-muted">
+                    <AgentListAvatar agent={singleConversationAgent} className="h-4 w-4 rounded" iconClassName="h-2.5 w-2.5 text-white" />
+                    <span className="max-w-40 truncate">{singleConversationAgent.name}</span>
+                  </span>
+                </AgentListHoverCard>
               ) : (
-                <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground" />
+                <>
+                  <AgentListHoverCard
+                    agents={conversationAgents}
+                    emptyText="当前会话暂无 Agent"
+                    summaryText={`当前对话共有 ${agentCounts.total} 个 agent`}
+                    onSelectAgent={onSelectAgent}
+                  >
+                    <span className="cursor-default rounded px-1 py-0.5 hover:bg-muted">
+                      {agentCounts.total} agents
+                    </span>
+                  </AgentListHoverCard>
+                  {agentCounts.active > 0 ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-500" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground" />
+                  )}
+                  <AgentListHoverCard
+                    agents={activeAgents}
+                    emptyText="当前没有运行中的 Agent"
+                    summaryText={`当前对话共有 ${agentCounts.active} 个运行中 agent`}
+                    onSelectAgent={onSelectAgent}
+                  >
+                    <span className="cursor-default rounded px-1 py-0.5 hover:bg-muted">
+                      {agentCounts.active} active
+                    </span>
+                  </AgentListHoverCard>
+                </>
               )}
-              <AgentListHoverCard
-                agents={activeAgents}
-                emptyText="当前没有运行中的 Agent"
-                summaryText={`当前对话共有 ${agentCounts.active} 个运行中 agent`}
-                onSelectAgent={onSelectAgent}
-              >
-                <span className="cursor-default rounded px-1 py-0.5 hover:bg-muted">
-                  {agentCounts.active} active
-                </span>
-              </AgentListHoverCard>
             </div>
             <span>·</span>
             <span>{session ? `创建于 ${formatConversationTime(session.createdAt)}` : '未选择会话'}</span>
@@ -739,24 +756,32 @@ function AgentListHoverCard({
   );
 }
 
-function AgentListAvatar({ agent }: { agent: ConversationAgentSummary }) {
+function AgentListAvatar({
+  agent,
+  className = 'h-7 w-7 rounded-md',
+  iconClassName = 'h-3.5 w-3.5 text-white',
+}: {
+  agent: ConversationAgentSummary;
+  className?: string;
+  iconClassName?: string;
+}) {
   if (agent.customAgent) {
     return (
       <CustomAgentAvatar
         agent={agent.customAgent}
-        className="h-7 w-7 rounded-md"
-        iconClassName="h-3.5 w-3.5 text-white"
+        className={className}
+        iconClassName={iconClassName}
       />
     );
   }
 
   if (agent.baseAgentId) {
-    return <BaseAgentLogo agentId={agent.baseAgentId} className="h-7 w-7 rounded-md" />;
+    return <BaseAgentLogo agentId={agent.baseAgentId} className={className} />;
   }
 
   return (
-    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-purple-500">
-      <Bot className="h-3.5 w-3.5 text-white" />
+    <div className={`flex shrink-0 items-center justify-center bg-purple-500 ${className}`}>
+      <Bot className={iconClassName} />
     </div>
   );
 }
