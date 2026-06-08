@@ -1,5 +1,6 @@
 import { MouseEvent, PointerEvent, useEffect, useRef, useState } from 'react';
 import {
+  Bot,
   BotMessageSquare,
   CheckCircle2,
   Circle,
