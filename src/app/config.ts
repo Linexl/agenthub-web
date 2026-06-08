@@ -47,6 +47,10 @@ function normalizeDefaultSettings(value: unknown): SettingsState {
       typeof settings?.promptEnhancementsEnabled === 'boolean'
         ? settings.promptEnhancementsEnabled
         : true,
+    showThoughtProcess:
+      typeof settings?.showThoughtProcess === 'boolean'
+        ? settings.showThoughtProcess
+        : false,
     debugMode: Boolean(settings?.debugMode),
     orchestrator: {
       baseAgentId: normalizeBaseAgentId(orchestrator?.baseAgentId),

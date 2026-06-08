@@ -240,6 +240,7 @@ export type SettingsState = {
   selectedAgents: string[];
   toolApprovalMode: 'allow-all' | 'deny-all';
   promptEnhancementsEnabled: boolean;
+  showThoughtProcess: boolean;
   debugMode: boolean;
   orchestrator: OrchestratorSettings;
 };

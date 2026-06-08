@@ -1,4 +1,4 @@
-import { Archive, Check, RotateCcw, Settings, ShieldCheck, ShieldX, Sparkles, Trash2 } from 'lucide-react';
+import { Archive, Brain, Check, RotateCcw, Settings, ShieldCheck, ShieldX, Sparkles, Trash2 } from 'lucide-react';
 import { AGENTS, DEFAULT_AGENT_ID } from '../agenthub';
 import { formatConversationTime } from '../time';
 import type { ChatSession, SettingsState } from '../types';
@@ -139,6 +139,21 @@ export function SettingsPage({
               checked={settings.debugMode}
               onCheckedChange={(checked) => onSettingsChange({ debugMode: checked })}
               aria-label="调试模式"
+            />
+          </section>
+
+          <section className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-3">
+            <div>
+              <div className="mb-1 flex items-center gap-2">
+                <Brain className="h-4 w-4 text-muted-foreground" />
+                <h3 className="text-sm font-semibold">思考过程</h3>
+              </div>
+              <p className="mt-1 text-sm text-muted-foreground">在 Agent 消息气泡中显示可折叠的思考过程。</p>
+            </div>
+            <Switch
+              checked={settings.showThoughtProcess}
+              onCheckedChange={(checked) => onSettingsChange({ showThoughtProcess: checked })}
+              aria-label="思考过程"
             />
           </section>
 

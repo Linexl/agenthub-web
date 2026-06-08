@@ -319,6 +319,7 @@ export function RunBlock({
   backendPrompt,
   customAgents,
   debugMode,
+  showThoughtProcess,
   conversationId,
   orchestratorAvatar,
   onReadArtifact,
@@ -327,11 +328,12 @@ export function RunBlock({
   backendPrompt?: BackendPromptDebug;
   customAgents: CustomAgent[];
   debugMode: boolean;
+  showThoughtProcess: boolean;
   conversationId: string;
   orchestratorAvatar?: Pick<OrchestratorSettings, 'avatarIcon' | 'avatarColor'>;
   onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
 }) {
-  const hasThought = Boolean(run.thoughtContent.trim());
+  const hasThought = showThoughtProcess && Boolean(run.thoughtContent.trim());
   const hasContent = Boolean(run.content.trim());
   const shouldAutoExpandThought = run.status === 'running' && hasThought && !hasContent;
   const [thoughtCollapsed, setThoughtCollapsed] = useState(!shouldAutoExpandThought);

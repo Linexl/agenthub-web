@@ -95,6 +95,10 @@ function normalizeSettings(value: Partial<SettingsState> & { approveAll?: unknow
       typeof value.promptEnhancementsEnabled === 'boolean'
         ? value.promptEnhancementsEnabled
         : defaultSettings.promptEnhancementsEnabled,
+    showThoughtProcess:
+      typeof value.showThoughtProcess === 'boolean'
+        ? value.showThoughtProcess
+        : defaultSettings.showThoughtProcess,
     debugMode: Boolean(value.debugMode),
     orchestrator: normalizeOrchestratorSettings(value.orchestrator),
   };

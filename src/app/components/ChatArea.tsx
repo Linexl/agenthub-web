@@ -731,6 +731,7 @@ export function ChatArea({
                           backendPrompt={turn.backendPrompt}
                           customAgents={customAgents}
                           debugMode={debugMode}
+                          showThoughtProcess={settings.showThoughtProcess}
                           conversationId={session.id}
                           orchestratorAvatar={settings.orchestrator}
                           onReadArtifact={onReadArtifact}
