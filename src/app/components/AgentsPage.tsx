@@ -78,7 +78,7 @@ export function AgentsPage({
   onSelectionChange,
   onSettingsChange,
 }: AgentsPageProps) {
-  const selectedOrchestrator = selection.type === 'orchestrator';
+  const selectedOrchestrator = settings.debugMode && selection.type === 'orchestrator';
   const selectedCustomAgent = selection.type === 'custom'
     ? customAgents.find((agent) => agent.id === selection.id)
     : undefined;

@@ -60,7 +60,9 @@ export default function App() {
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
   const [connectionError, setConnectionError] = useState('');
   const [mainView, setMainView] = useState<'chat' | 'agents' | 'settings'>('chat');
-  const [agentSelection, setAgentSelection] = useState<AgentSelection>({ type: 'orchestrator' });
+  const [agentSelection, setAgentSelection] = useState<AgentSelection>(() => (
+    customAgents[0] ? { type: 'custom', id: customAgents[0].id } : { type: 'base', id: 'codex' }
+  ));
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const eventSourcesRef = useRef(new Map<string, EventSource>());
   const sessionsRef = useRef(sessions);
@@ -110,6 +112,12 @@ export default function App() {
   useEffect(() => {
     activeSessionIdRef.current = activeSessionId;
   }, [activeSessionId]);
+
+  useEffect(() => {
+    if (!settings.debugMode && agentSelection.type === 'orchestrator') {
+      setAgentSelection(customAgents[0] ? { type: 'custom', id: customAgents[0].id } : { type: 'base', id: 'codex' });
+    }
+  }, [agentSelection.type, customAgents, settings.debugMode]);
 
   useEffect(() => {
     mainViewRef.current = mainView;

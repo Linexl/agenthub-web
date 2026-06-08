@@ -337,26 +337,30 @@ export function LeftSidebar({
           </>
         ) : agentsOpen ? (
           <div className="p-2">
-            <div className="mb-1 px-2 py-1 text-xs font-medium uppercase text-muted-foreground">Orchestrator</div>
-            <button
-              type="button"
-              onClick={() => onSelectAgent({ type: 'orchestrator' })}
-              className={`mb-3 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors ${
-                agentSelection.type === 'orchestrator' ? 'bg-accent text-accent-foreground' : 'hover:bg-accent'
-              }`}
-            >
-              <CustomAgentAvatar
-                agent={{
-                  name: 'Orchestrator',
-                  avatarIcon: settings.orchestrator.avatarIcon,
-                  avatarColor: settings.orchestrator.avatarColor,
-                }}
-              />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium">Orchestrator</div>
-                <div className="line-clamp-1 text-xs text-muted-foreground">群聊调度 Agent</div>
-              </div>
-            </button>
+            {settings.debugMode ? (
+              <>
+                <div className="mb-1 px-2 py-1 text-xs font-medium uppercase text-muted-foreground">Orchestrator</div>
+                <button
+                  type="button"
+                  onClick={() => onSelectAgent({ type: 'orchestrator' })}
+                  className={`mb-3 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors ${
+                    agentSelection.type === 'orchestrator' ? 'bg-accent text-accent-foreground' : 'hover:bg-accent'
+                  }`}
+                >
+                  <CustomAgentAvatar
+                    agent={{
+                      name: 'Orchestrator',
+                      avatarIcon: settings.orchestrator.avatarIcon,
+                      avatarColor: settings.orchestrator.avatarColor,
+                    }}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium">Orchestrator</div>
+                    <div className="line-clamp-1 text-xs text-muted-foreground">群聊调度 Agent</div>
+                  </div>
+                </button>
+              </>
+            ) : null}
 
             <div className="mb-1 px-2 py-1 text-xs font-medium uppercase text-muted-foreground">基础 Agents</div>
             <div className="space-y-1">
