@@ -707,18 +707,17 @@ export function ChatArea({
                 (turn.kind === 'dispatch' && !turn.userMessage && !turn.attachments?.length) ||
                 (turn.kind === 'orchestrator' && !turn.userMessage && !turn.dispatches?.length);
               return (
-                <section key={turn.id} className="space-y-3 px-11">
+                <section key={turn.id} className="space-y-5 px-11">
                   {hideUserTurn ? null : (
                     <UserTurnBlock
                       turn={turn}
                       orchestratorAvatar={settings.orchestrator}
                       nowMs={nowMs}
                       conversationId={session.id}
-                      onRegenerate={onRegenerateTurn}
                       onToggleContextPin={onToggleMessageContextPin}
                     />
                   )}
-                  <div className="space-y-5">
+                  <div className="space-y-7">
                     {turn.kind === 'orchestrator' || turn.kind === 'system' || turn.targetAgentIds?.length === 0 ? null : turn.runs.length === 0 ? (
                       <div className="relative">
                         <div className="absolute -left-11 top-0 flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500">

@@ -79,12 +79,14 @@ function MessageActions({
   copyText,
   pinned,
   canRegenerate,
+  showRegenerate = true,
   onRegenerate,
   onToggleContextPin,
 }: {
   copyText: string;
   pinned?: boolean;
   canRegenerate?: boolean;
+  showRegenerate?: boolean;
   onRegenerate?: () => void;
   onToggleContextPin?: () => void;
 }) {
@@ -102,7 +104,7 @@ function MessageActions({
   }
 
   return (
-    <div className="absolute bottom-1.5 right-1.5 flex items-center gap-1 rounded-md border border-border bg-background/95 p-1 shadow-sm opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+    <div className="absolute bottom-0 right-0 z-10 flex items-center gap-1 rounded-md border border-border bg-background/95 p-1 shadow-sm opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100">
       <button
         type="button"
         onClick={copyMessage}
@@ -112,16 +114,18 @@ function MessageActions({
       >
         {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
       </button>
-      <button
-        type="button"
-        onClick={onRegenerate}
-        disabled={!canRegenerate || !onRegenerate}
-        className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
-        title="重新生成"
-        aria-label="重新生成"
-      >
-        <RefreshCcw className="h-3.5 w-3.5" />
-      </button>
+      {showRegenerate ? (
+        <button
+          type="button"
+          onClick={onRegenerate}
+          disabled={!canRegenerate || !onRegenerate}
+          className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
+          title="重新生成"
+          aria-label="重新生成"
+        >
+          <RefreshCcw className="h-3.5 w-3.5" />
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={onToggleContextPin}
@@ -535,7 +539,8 @@ export function RunBlock({
         </div>
         {debugMode && promptSnapshot ? <RunPromptDebugBlock snapshot={promptSnapshot} /> : null}
         <div className="space-y-2">
-          <div className="group/message relative overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card pb-8">
+          <div className="group/message relative pb-8">
+            <div className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card">
             {hasThought ? (
               <div className="border-b border-indigo-100 bg-indigo-50/70 text-indigo-950">
                 <button
@@ -570,6 +575,7 @@ export function RunBlock({
                 ))}
               </div>
             ) : null}
+            </div>
             <MessageActions
               copyText={displayContent || run.content || run.thoughtContent}
               pinned={Boolean(run.pinnedContextAt)}
@@ -609,14 +615,12 @@ export function UserTurnBlock({
   orchestratorAvatar,
   nowMs,
   conversationId,
-  onRegenerate,
   onToggleContextPin,
 }: {
   turn: LocalTurn;
   orchestratorAvatar?: Pick<OrchestratorSettings, 'avatarIcon' | 'avatarColor'>;
   nowMs: number;
   conversationId: string;
-  onRegenerate: (turn: LocalTurn) => void;
   onToggleContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
 }) {
   const copyText = turnCopyText(turn);
@@ -633,15 +637,9 @@ export function UserTurnBlock({
               已完成 · <ToggleTime iso={turn.createdAt} nowMs={nowMs} />
             </span>
           </div>
-          <div className="group/message relative rounded-2xl rounded-tl-md border border-border bg-card px-4 pb-10 pt-3 text-sm leading-relaxed text-card-foreground">
+          <div className="rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3 text-sm leading-relaxed text-card-foreground">
             {turn.userMessage ? <div className="whitespace-pre-wrap">{turn.userMessage}</div> : null}
             {turn.dispatches?.length ? <DispatchCards dispatches={turn.dispatches} /> : null}
-            <MessageActions
-              copyText={copyText}
-              pinned={Boolean(turn.pinnedContextAt)}
-              canRegenerate={false}
-              onToggleContextPin={() => onToggleContextPin({ conversationId, turnId: turn.id })}
-            />
           </div>
         </div>
         {turn.kind === 'orchestrator' && orchestratorAvatar ? (
@@ -671,20 +669,21 @@ export function UserTurnBlock({
             <ToggleTime iso={turn.createdAt} nowMs={nowMs} />
           </span>
         </div>
-        <div className="group/message relative rounded-2xl rounded-tr-md bg-blue-500 px-4 pb-10 pt-3 text-sm leading-relaxed text-white">
-          {turn.userMessage ? <div className="whitespace-pre-wrap">{turn.userMessage}</div> : null}
-          {turn.attachments?.length ? (
-            <div className={turn.userMessage ? 'mt-3 grid gap-2 sm:grid-cols-2' : 'grid gap-2 sm:grid-cols-2'}>
-              {turn.attachments.map((attachment) => (
-                <UserAttachmentPreview key={attachment.id || attachment.path} attachment={attachment} />
-              ))}
-            </div>
-          ) : null}
+        <div className="group/message relative pb-8">
+          <div className="rounded-2xl rounded-tr-md bg-blue-500 px-4 py-3 text-sm leading-relaxed text-white">
+            {turn.userMessage ? <div className="whitespace-pre-wrap">{turn.userMessage}</div> : null}
+            {turn.attachments?.length ? (
+              <div className={turn.userMessage ? 'mt-3 grid gap-2 sm:grid-cols-2' : 'grid gap-2 sm:grid-cols-2'}>
+                {turn.attachments.map((attachment) => (
+                  <UserAttachmentPreview key={attachment.id || attachment.path} attachment={attachment} />
+                ))}
+              </div>
+            ) : null}
+          </div>
           <MessageActions
             copyText={copyText}
             pinned={Boolean(turn.pinnedContextAt)}
-            canRegenerate={Boolean(turn.userMessage.trim())}
-            onRegenerate={() => onRegenerate(turn)}
+            showRegenerate={false}
             onToggleContextPin={() => onToggleContextPin({ conversationId, turnId: turn.id })}
           />
         </div>
