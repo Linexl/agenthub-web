@@ -300,6 +300,7 @@ export function createPromptPlan({
   const agentNamesById = new Map(mentionableAgents.map((agent) => [agent.id, agent.name]));
   const mentionedAgentNames = mentionedAgentIds.map((id) => agentNamesById.get(id) || id).join(', ') || '无显式指定';
   const targetAgentNames = selected.map((id) => agentNamesById.get(id) || id).join(', ');
+  const coworkAgentsText = groupChatContext ? renderCoworkAgents(groupChatContext) : '当前不是群聊上下文。';
   const groupChatContextText = groupChatContext ? renderGroupChatContext(groupChatContext) : '当前不是群聊上下文。';
   const snapshots = selected.map((agentId) =>
     createAgentPromptSnapshot({
@@ -311,6 +312,7 @@ export function createPromptPlan({
       userMessage: userMessagesByAgentId?.[agentId] || userMessage,
       mentionedAgentNames,
       targetAgentNames,
+      coworkAgentsText,
       groupChatContextText,
       includePromptEnhancements,
       includePlatformPrompt: includePromptEnhancements && includePlatformPrompt,
@@ -326,6 +328,7 @@ export function createPromptPlan({
       userMessage,
       mentionedAgentNames,
       targetAgentNames,
+      coworkAgentsText,
       groupChatContextText,
       includePromptEnhancements,
       includePlatformPrompt: includePromptEnhancements && includePlatformPrompt,
@@ -418,6 +421,7 @@ function createAgentPromptSnapshot({
   userMessage,
   mentionedAgentNames,
   targetAgentNames,
+  coworkAgentsText,
   groupChatContextText,
   includePromptEnhancements,
   includePlatformPrompt,
@@ -431,6 +435,7 @@ function createAgentPromptSnapshot({
   userMessage: string;
   mentionedAgentNames: string;
   targetAgentNames: string;
+  coworkAgentsText: string;
   groupChatContextText: string;
   includePromptEnhancements: boolean;
   includePlatformPrompt: boolean;
@@ -446,6 +451,7 @@ function createAgentPromptSnapshot({
     current_time: currentTime,
     mentioned_agents: mentionedAgentNames,
     target_agents: targetAgentNames,
+    cowork_agents: coworkAgentsText,
     group_chat_context: groupChatContextText,
   });
   const customAgentPrompt = includePromptEnhancements ? customAgent?.systemPrompt.trim() || '' : '';
@@ -528,12 +534,41 @@ export function buildGroupChatContext(
   };
 }
 
+export function renderCoworkAgents(context: GroupChatContext) {
+  if (context.introducedAgents.length === 0) return '暂无协作 Agent。';
+
+  return context.introducedAgents
+    .map((agent) => `${agent.name}：${agent.description?.trim() || '暂无详情'}`)
+    .join('\n');
+}
+
 export function renderGroupChatContext(context: GroupChatContext) {
-  return JSON.stringify({
-    groupConversationId: context.groupConversationId,
-    introducedAgents: context.introducedAgents,
-    messages: context.messages.slice(-40),
-  }, null, 2);
+  const messages = [...context.messages]
+    .sort((left, right) => timestampMs(left.createdAt) - timestampMs(right.createdAt))
+    .slice(-40);
+  if (messages.length === 0) return '暂无群聊对话记录。';
+
+  return messages.map((message) => {
+    const speaker = message.role === 'agent'
+      ? message.agentName || message.agentId || 'agent'
+      : message.role === 'orchestrator'
+        ? 'Orchestrator'
+        : message.role === 'user'
+          ? '用户'
+          : '系统';
+    return `时间：${formatPromptTime(message.createdAt)} 发言人：${speaker} 内容：${message.content.trim()}`;
+  }).join('\n');
+}
+
+function formatPromptTime(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString('zh-CN', { hour12: false });
+}
+
+function timestampMs(iso: string) {
+  const timestamp = new Date(iso).getTime();
+  return Number.isNaN(timestamp) ? 0 : timestamp;
 }
 
 export function parseOrchestratorOutput(content: string): OrchestratorOutput {
