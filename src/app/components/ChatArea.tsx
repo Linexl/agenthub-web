@@ -717,9 +717,9 @@ export function ChatArea({
                           <Bot className="h-4 w-4 text-white" />
                         </div>
                         <div className="min-w-0 w-fit max-w-full">
-                          <div className="mb-2 flex items-end gap-2">
-                            <span className="text-sm font-medium">AgentHub</span>
-                            <span className="text-xs leading-5 text-muted-foreground">工作中</span>
+                          <div className="mb-2 flex items-baseline gap-2">
+                            <span className="text-sm font-medium leading-none">AgentHub</span>
+                            <span className="text-xs leading-none text-muted-foreground">工作中</span>
                           </div>
                           <div className="w-fit rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3">
                             <div className="flex items-center gap-1">
