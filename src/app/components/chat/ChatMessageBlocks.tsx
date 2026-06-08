@@ -386,7 +386,10 @@ export function RunBlock({
     };
   }, [agentInfoOpen]);
 
-  const runMeta = `${runStatusLabel(run.status)} · ${formatRelativeTime(run.updatedAt, nowMs)}`;
+  const runMeta =
+    run.status === 'running'
+      ? runStatusLabel(run.status)
+      : `${runStatusLabel(run.status)} · ${formatRelativeTime(run.updatedAt, nowMs)}`;
 
   return (
     <div className="relative" ref={agentInfoRef}>
@@ -526,7 +529,7 @@ export function UserTurnBlock({
       <div className="ml-auto min-w-0 w-fit max-w-full">
         <div className="mb-2 flex items-center justify-end gap-2">
           <span className="text-xs text-muted-foreground">
-            已发送 · {formatRelativeTime(turn.createdAt, nowMs)}
+            {formatRelativeTime(turn.createdAt, nowMs)}
           </span>
         </div>
         <div className="rounded-2xl rounded-tr-md bg-blue-500 px-4 py-3 text-sm leading-relaxed text-white">

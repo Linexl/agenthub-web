@@ -15,7 +15,7 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
-import { formatConversationTime, formatRelativeTime } from '../time';
+import { formatConversationTime } from '../time';
 import {
   allMentionableAgents,
   countConversationAgents,
@@ -719,9 +719,7 @@ export function ChatArea({
                         <div className="min-w-0 w-fit max-w-full">
                           <div className="mb-2 flex items-center gap-2">
                             <span className="text-sm font-medium">AgentHub</span>
-                            <span className="text-xs text-muted-foreground">
-                              工作中 · {formatRelativeTime(turn.createdAt, nowMs)}
-                            </span>
+                            <span className="text-xs text-muted-foreground">工作中</span>
                           </div>
                           <div className="w-fit rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3">
                             <div className="flex items-center gap-1">
