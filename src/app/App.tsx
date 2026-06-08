@@ -1321,8 +1321,27 @@ function orderSessions(sessions: ChatSession[]) {
     }
     if (left.pinnedAt) return -1;
     if (right.pinnedAt) return 1;
-    return new Date(right.updatedAt).getTime() - new Date(left.updatedAt).getTime();
+    return getSessionLatestMessageTime(right) - getSessionLatestMessageTime(left);
   });
+}
+
+function getSessionLatestMessageTime(session: ChatSession) {
+  let latestTime = 0;
+
+  for (const turn of session.turns) {
+    latestTime = Math.max(latestTime, parseTime(turn.createdAt));
+    for (const run of turn.runs) {
+      latestTime = Math.max(latestTime, parseTime(run.updatedAt));
+    }
+  }
+
+  return latestTime || parseTime(session.updatedAt);
+}
+
+function parseTime(value?: string) {
+  if (!value) return 0;
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) ? time : 0;
 }
 
 function orderArchivedSessions(sessions: ChatSession[]) {
