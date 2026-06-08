@@ -264,6 +264,18 @@ export function ChatArea({
     setMentionActiveIndex(0);
   }, [availableMentionAgents.length, mentionPickerOpen]);
 
+  useEffect(() => {
+    if (!mentionPickerOpen) return;
+
+    function handleWindowKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.isComposing) return;
+      handleMentionPickerKeyboardEvent(event);
+    }
+
+    window.addEventListener('keydown', handleWindowKeyDown, true);
+    return () => window.removeEventListener('keydown', handleWindowKeyDown, true);
+  }, [availableMentionAgents, mentionActiveIndex, mentionPickerOpen]);
+
   function handleMessagesScroll() {
     const scrollElement = messagesScrollRef.current;
     if (!scrollElement) return;
@@ -297,18 +309,26 @@ export function ChatArea({
       return;
     }
     if (event.nativeEvent.isComposing) return;
-    if (handleMentionPickerKeyDown(event)) return;
+    if (handleMentionPickerKeyboardEvent(event)) return;
     if (handleMentionKeyDown(event)) return;
     if (event.key !== 'Enter' || event.shiftKey) return;
     event.preventDefault();
     sendCurrentPrompt();
   }
 
-  function handleMentionPickerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (!mentionPickerOpen || availableMentionAgents.length === 0) return false;
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter') return false;
+  function handleMentionPickerKeyboardEvent(event: Pick<KeyboardEvent<HTMLTextAreaElement> | globalThis.KeyboardEvent, 'key' | 'preventDefault' | 'stopPropagation'>) {
+    if (!mentionPickerOpen) return false;
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Enter' && event.key !== 'Escape') return false;
 
     event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      setMentionPickerOpen(false);
+      return true;
+    }
+
+    if (availableMentionAgents.length === 0) return true;
+
     if (event.key === 'Enter') {
       addMention(availableMentionAgents[Math.min(mentionActiveIndex, availableMentionAgents.length - 1)]);
       return true;
