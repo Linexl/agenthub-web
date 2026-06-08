@@ -45,7 +45,8 @@ function ToggleTime({ iso, nowMs }: { iso: string; nowMs: number }) {
     <button
       type="button"
       onClick={() => setExpanded((current) => !current)}
-      className="rounded-sm font-[inherit] leading-none text-inherit hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="m-0 rounded-sm border-0 bg-transparent p-0 align-baseline leading-none hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      style={{ color: 'inherit', font: 'inherit' }}
       title={expanded ? '显示相对时间' : '显示完整时间'}
     >
       {label}
