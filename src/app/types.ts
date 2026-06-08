@@ -177,7 +177,7 @@ export type CustomAgent = {
 };
 
 export type SettingsState = {
-  wsUrl: string;
+  apiBaseUrl: string;
   selectedAgents: string[];
   toolApprovalMode: 'allow-all' | 'deny-all';
   promptEnhancementsEnabled: boolean;

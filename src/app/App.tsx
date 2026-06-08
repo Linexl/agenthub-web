@@ -4,6 +4,7 @@ import { ChatArea } from './components/ChatArea';
 import { RightPanel } from './components/RightPanel';
 import { SettingsPage } from './components/SettingsPage';
 import { AgentsPage } from './components/AgentsPage';
+import { apiBaseUrl, apiUrl, openTurnEventSource, requestJson } from './api';
 import {
   applyPermissionEvent,
   createId,
@@ -53,27 +54,9 @@ export default function App() {
     customAgents[0] ? { type: 'custom', id: customAgents[0].id } : { type: 'base', id: 'codex' }
   ));
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
-  const socketRef = useRef<WebSocket | null>(null);
+  const eventSourcesRef = useRef(new Map<string, EventSource>());
   const activeSessionIdRef = useRef(activeSessionId);
   const mainViewRef = useRef(mainView);
-  const artifactRequestsRef = useRef(new Map<string, {
-    resolve: (content: ArtifactContent) => void;
-    reject: (error: Error) => void;
-    timer: number;
-  }>());
-  const conversationCreateRequestsRef = useRef(new Map<string, {
-    resolve: (session: ChatSession) => void;
-    reject: (error: Error) => void;
-    timer: number;
-  }>());
-  const pendingFirstPromptRef = useRef<{
-    userMessage: string;
-    attachments: ChatAttachment[];
-    selectedAgents: string[];
-    includePromptEnhancements: boolean;
-    turnId: string;
-    createdAt: string;
-  } | null>(null);
 
   const activeSession = useMemo(
     () => {
@@ -153,79 +136,39 @@ export default function App() {
     setConnectionStatus('connecting');
     setConnectionError('');
 
-    const socket = new WebSocket(settings.wsUrl);
-    socketRef.current = socket;
-
-    socket.onopen = () => {
-      setConnectionStatus('connected');
-      setConnectionError('');
-    };
-
-    socket.onclose = () => {
-      setConnectionStatus('disconnected');
-    };
-
-    socket.onerror = () => {
-      setConnectionStatus('error');
-      setConnectionError(`无法连接到 ${settings.wsUrl}`);
-    };
-
-    socket.onmessage = (event) => {
-      let payload: ProxyEvent;
-      try {
-        payload = JSON.parse(event.data);
-      } catch {
-        payload = { type: 'raw', text: String(event.data) };
-      }
-
-      handleProxyEvent(payload);
-    };
+    let cancelled = false;
+    fetch(apiUrl(settings, '/health'))
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      })
+      .then(() => {
+        if (cancelled) return;
+        setConnectionStatus('connected');
+        setConnectionError('');
+      })
+      .catch((error: Error) => {
+        if (cancelled) return;
+        setConnectionStatus('error');
+        setConnectionError(`无法连接到 ${apiBaseUrl(settings)}：${error.message}`);
+      });
 
     return () => {
-      socket.close();
-      for (const [requestId, request] of artifactRequestsRef.current) {
-        window.clearTimeout(request.timer);
-        request.reject(new Error('WebSocket 已断开'));
-        artifactRequestsRef.current.delete(requestId);
-      }
-      for (const [requestId, request] of conversationCreateRequestsRef.current) {
-        window.clearTimeout(request.timer);
-        request.reject(new Error('WebSocket 已断开'));
-        conversationCreateRequestsRef.current.delete(requestId);
-      }
-      if (socketRef.current === socket) {
-        socketRef.current = null;
-      }
+      cancelled = true;
+      closeAllEventSources();
     };
-  }, [settings.wsUrl]);
+  }, [settings.apiBaseUrl]);
 
   function updateSettings(patch: Partial<SettingsState>) {
     setSettings((current) => ({ ...current, ...patch }));
   }
 
-  function sendSocket(data: unknown) {
-    const socket = socketRef.current;
-    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
-    socket.send(JSON.stringify(data));
-    return true;
-  }
-
-  function httpBaseUrl() {
-    try {
-      const url = new URL(settings.wsUrl);
-      url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
-      url.port = '3001';
-      url.pathname = '';
-      url.search = '';
-      url.hash = '';
-      return url.toString().replace(/\/$/, '');
-    } catch {
-      return 'http://127.0.0.1:3001';
-    }
+  function closeAllEventSources() {
+    for (const source of eventSourcesRef.current.values()) source.close();
+    eventSourcesRef.current.clear();
   }
 
   function newSession() {
-    pendingFirstPromptRef.current = null;
     setActiveSessionId(DRAFT_SESSION_ID);
     setMainView('chat');
   }
@@ -323,16 +266,15 @@ export default function App() {
     if (activeSession.id !== DRAFT_SESSION_ID && !activeSession.id.startsWith('pending_')) return activeSession;
 
     const requestId = createId('convreq');
-    const sent = sendSocket({ type: 'conversation.create', agents: settings.selectedAgents, requestId });
-    if (!sent) throw new Error(`无法创建会话：${settings.wsUrl} 未连接。`);
-
-    return new Promise((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        conversationCreateRequestsRef.current.delete(requestId);
-        reject(new Error('创建会话超时'));
-      }, 15000);
-      conversationCreateRequestsRef.current.set(requestId, { resolve, reject, timer });
+    const event = await requestJson<ProxyEvent>(settings, '/api/conversations', {
+      method: 'POST',
+      body: JSON.stringify({ agents: settings.selectedAgents, requestId }),
     });
+    const session = createSessionFromEvent(event);
+    setSessions((current) => dedupeSessions([session, ...current.filter((item) => item.id !== session.id)]));
+    setActiveSessionId(session.id);
+    requestWorkspaceFiles(session.id);
+    return session;
   }
 
   function uploadAttachment(
@@ -343,7 +285,7 @@ export default function App() {
   ): Promise<ChatAttachment> {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      const uploadUrl = `${httpBaseUrl()}/api/conversations/${encodeURIComponent(conversationId)}/attachments?turnId=${encodeURIComponent(turnId)}`;
+      const uploadUrl = apiUrl(settings, `/api/conversations/${encodeURIComponent(conversationId)}/attachments?turnId=${encodeURIComponent(turnId)}`);
       xhr.open('POST', uploadUrl);
       xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
       xhr.setRequestHeader('X-AgentHub-File-Name', encodeURIComponent(file.name));
@@ -360,7 +302,7 @@ export default function App() {
           const attachment = JSON.parse(xhr.responseText) as ChatAttachment;
           resolve({
             ...attachment,
-            url: attachment.url ? `${httpBaseUrl()}${attachment.url}` : undefined,
+            url: attachment.url ? `${apiBaseUrl(settings)}${attachment.url}` : undefined,
           });
         } catch {
           reject(new Error('上传响应格式错误'));
@@ -374,79 +316,86 @@ export default function App() {
   async function deleteAttachment(conversationId: string, attachment: ChatAttachment) {
     if (!attachment.path) return;
     const attachmentPath = attachment.path.split('/').map(encodeURIComponent).join('/');
-    const url = `${httpBaseUrl()}/api/conversations/${encodeURIComponent(conversationId)}/attachments/${attachmentPath}`;
+    const url = apiUrl(settings, `/api/conversations/${encodeURIComponent(conversationId)}/attachments/${attachmentPath}`);
     await fetch(url, { method: 'DELETE' }).catch(() => undefined);
   }
 
-  function sendPrompt(prompt: string, attachments: ChatAttachment[] = []) {
+  async function sendPrompt(prompt: string, attachments: ChatAttachment[] = []) {
     const trimmed = prompt.trim();
     if ((!trimmed && attachments.length === 0) || !activeSession || activeSession.id.startsWith('pending_')) return;
 
     const turnId = createId('turn');
     const updatedAt = new Date().toISOString();
+    let targetSession = activeSession;
+
+    if (targetSession.id === DRAFT_SESSION_ID) {
+      try {
+        const event = await requestJson<ProxyEvent>(settings, '/api/conversations', {
+          method: 'POST',
+          body: JSON.stringify({ agents: settings.selectedAgents }),
+        });
+        targetSession = createSessionFromEvent(event);
+        setSessions((current) => dedupeSessions([targetSession, ...current.filter((item) => item.id !== targetSession.id)]));
+        setActiveSessionId(targetSession.id);
+      } catch (error) {
+        setConnectionError(`无法创建会话：${error instanceof Error ? error.message : String(error)}`);
+        return;
+      }
+    }
+
     const promptPlan = createPromptPlan({
       selectedAgents: settings.selectedAgents,
       customAgents,
-      conversationId: activeSession.id,
+      conversationId: targetSession.id,
       turnId,
-      workspacePath: activeSession.workspacePath,
+      workspacePath: targetSession.workspacePath,
       userMessage: trimmed,
       includePromptEnhancements: promptEnhancementsEnabled,
-      includePlatformPrompt: activeSession.id === DRAFT_SESSION_ID || activeSession.turns.length === 0,
+      includePlatformPrompt: targetSession.turns.length === 0,
       currentTime: updatedAt,
     });
 
-    if (activeSession.id === DRAFT_SESSION_ID) {
-      pendingFirstPromptRef.current = {
-        userMessage: trimmed,
-        attachments,
-        selectedAgents: settings.selectedAgents,
-        includePromptEnhancements: promptEnhancementsEnabled,
-        turnId,
-        createdAt: updatedAt,
-      };
-
-      if (!sendSocket({ type: 'conversation.create', agents: promptPlan.agents })) {
-        pendingFirstPromptRef.current = null;
-        setConnectionError(`无法创建会话：${settings.wsUrl} 未连接。`);
-      }
-      return;
-    }
-
-    setSessions((current) => current.map((session) =>
-      session.id === activeSession.id
-        ? appendUserTurn(session, trimmed, promptPlan.agents, turnId, updatedAt, {
+    setSessions((current) => current.map((item) =>
+      item.id === targetSession.id
+        ? appendUserTurn(item, trimmed, promptPlan.agents, turnId, updatedAt, {
             agents: promptPlan.agents,
             prompt: promptPlan.prompt,
             userPrompt: trimmed,
             attachments,
             agentSnapshots: promptPlan.agentSnapshots,
           }, attachments)
-        : session,
+        : item,
     ));
 
-    const sent = sendSocket({
-      type: 'prompt',
-      conversationId: activeSession.id,
-      turnId,
-      agents: promptPlan.agents,
-      prompt: promptPlan.prompt,
-      userPrompt: trimmed,
-      attachments,
-      agentSnapshots: promptPlan.agentSnapshots,
-      mode: 'parallel',
-      approveAll: settings.toolApprovalMode === 'allow-all',
-      denyAll: settings.toolApprovalMode === 'deny-all',
-    });
-
-    if (!sent) {
-      appendConversationError(activeSession.id, turnId, `WebSocket 未连接：${settings.wsUrl}`);
+    try {
+      const response = await requestJson<{ streamUrl?: string }>(settings, `/api/conversations/${encodeURIComponent(targetSession.id)}/turns`, {
+        method: 'POST',
+        body: JSON.stringify({
+          turnId,
+          agents: promptPlan.agents,
+          prompt: promptPlan.prompt,
+          userPrompt: trimmed,
+          attachments,
+          agentSnapshots: promptPlan.agentSnapshots,
+          mode: 'parallel',
+          approveAll: settings.toolApprovalMode === 'allow-all',
+          denyAll: settings.toolApprovalMode === 'deny-all',
+        }),
+      });
+      openTurnStream(targetSession.id, turnId, response.streamUrl);
+    } catch (error) {
+      appendConversationError(targetSession.id, turnId, error instanceof Error ? error.message : String(error));
     }
   }
 
-  function cancelTask() {
+  async function cancelTask() {
     if (!activeSession) return;
-    sendSocket({ type: 'cancel', conversationId: activeSession.id });
+    await requestJson(settings, `/api/conversations/${encodeURIComponent(activeSession.id)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }).catch((error: Error) => {
+      appendConversationError(activeSession.id, createId('turn'), error.message);
+    });
   }
 
   function respondToPermission(params: {
@@ -456,18 +405,16 @@ export default function App() {
     requestId: string;
     decision: PermissionDecision;
   }) {
-    const sent = sendSocket({
-      type: 'permission.response',
-      conversationId: params.conversationId,
-      turnId: params.turnId,
-      runId: params.runId,
-      requestId: params.requestId,
-      decision: params.decision,
+    requestJson(settings, `/api/conversations/${encodeURIComponent(params.conversationId)}/permissions/${encodeURIComponent(params.requestId)}`, {
+      method: 'POST',
+      body: JSON.stringify({
+        turnId: params.turnId,
+        runId: params.runId,
+        decision: params.decision,
+      }),
+    }).catch((error: Error) => {
+      appendConversationError(params.conversationId, params.turnId, error.message);
     });
-
-    if (!sent) {
-      appendConversationError(params.conversationId, params.turnId, `WebSocket 未连接：${settings.wsUrl}`);
-    }
   }
 
   function appendConversationError(conversationId: string, turnId: string, message: string) {
@@ -481,96 +428,55 @@ export default function App() {
     });
   }
 
-  function requestWorkspaceFiles(conversationId?: string) {
+  async function requestWorkspaceFiles(conversationId?: string) {
     if (!conversationId || conversationId === DRAFT_SESSION_ID || conversationId.startsWith('pending_')) return;
-    sendSocket({ type: 'workspace.files', conversationId });
+    try {
+      handleProxyEvent(await requestJson<ProxyEvent>(settings, `/api/conversations/${encodeURIComponent(conversationId)}/workspace/files`));
+    } catch (error) {
+      setConnectionError(error instanceof Error ? error.message : String(error));
+    }
   }
 
   function readArtifact(conversationId: string, path: string): Promise<ArtifactContent> {
-    const requestId = createId('artifact');
-    const sent = sendSocket({ type: 'artifact.read', conversationId, path, requestId });
-    if (!sent) return Promise.reject(new Error(`WebSocket 未连接：${settings.wsUrl}`));
-
-    return new Promise((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        artifactRequestsRef.current.delete(requestId);
-        reject(new Error('读取产物超时'));
-      }, 15000);
-      artifactRequestsRef.current.set(requestId, { resolve, reject, timer });
+    return requestJson<ProxyEvent>(
+      settings,
+      `/api/conversations/${encodeURIComponent(conversationId)}/artifacts?path=${encodeURIComponent(path)}`,
+    ).then((event) => {
+      if (event.type === 'artifact.content' && isArtifactContent(event.artifact)) return event.artifact;
+      throw new Error(typeof event.message === 'string' ? event.message : '读取产物失败');
     });
+  }
+
+  function openTurnStream(conversationId: string, turnId: string, streamUrl?: string) {
+    const key = `${conversationId}:${turnId}`;
+    eventSourcesRef.current.get(key)?.close();
+    const source = openTurnEventSource(settings, conversationId, turnId, streamUrl);
+    eventSourcesRef.current.set(key, source);
+    source.addEventListener('proxy', (event) => {
+      try {
+        handleProxyEvent(JSON.parse((event as MessageEvent).data) as ProxyEvent);
+      } catch {
+        handleProxyEvent({ type: 'raw', conversationId, turnId, text: (event as MessageEvent).data });
+      }
+    });
+    source.addEventListener('done', () => {
+      source.close();
+      eventSourcesRef.current.delete(key);
+      requestWorkspaceFiles(conversationId);
+    });
+    source.onerror = () => {
+      setConnectionError(`SSE 事件流已断开：${apiBaseUrl(settings)}`);
+      source.close();
+      eventSourcesRef.current.delete(key);
+    };
   }
 
   function handleProxyEvent(event: ProxyEvent) {
     if (event.type === 'conversation.created') {
       const createdSession = createSessionFromEvent(event);
-      const requestId = typeof event.requestId === 'string' ? event.requestId : '';
-      const createRequest = conversationCreateRequestsRef.current.get(requestId);
-      if (createRequest) {
-        window.clearTimeout(createRequest.timer);
-        conversationCreateRequestsRef.current.delete(requestId);
-      }
-      const pendingFirstPrompt = pendingFirstPromptRef.current;
-      if (!createRequest) pendingFirstPromptRef.current = null;
-      const pendingPromptPlan = pendingFirstPrompt
-        ? createPromptPlan({
-            selectedAgents: pendingFirstPrompt.selectedAgents,
-            customAgents,
-            conversationId: createdSession.id,
-            turnId: pendingFirstPrompt.turnId,
-            workspacePath: createdSession.workspacePath,
-            userMessage: pendingFirstPrompt.userMessage,
-            includePromptEnhancements: pendingFirstPrompt.includePromptEnhancements,
-            includePlatformPrompt: true,
-            currentTime: pendingFirstPrompt.createdAt,
-          })
-        : undefined;
-      const session = pendingFirstPrompt
-        ? appendUserTurn(
-            createdSession,
-            pendingFirstPrompt.userMessage,
-            pendingPromptPlan?.agents || [],
-            pendingFirstPrompt.turnId,
-            pendingFirstPrompt.createdAt,
-            pendingPromptPlan
-              ? {
-                  agents: pendingPromptPlan.agents,
-                  prompt: pendingPromptPlan.prompt,
-                  userPrompt: pendingFirstPrompt.userMessage,
-                  attachments: pendingFirstPrompt.attachments,
-                  agentSnapshots: pendingPromptPlan.agentSnapshots,
-                }
-              : undefined,
-            pendingFirstPrompt.attachments,
-          )
-        : createdSession;
-
-      setSessions((current) => dedupeSessions([session, ...current.filter((item) => item.id !== session.id)]));
-      setActiveSessionId(session.id);
-      requestWorkspaceFiles(session.id);
-
-      if (createRequest) {
-        createRequest.resolve(session);
-        return;
-      }
-
-      if (pendingFirstPrompt) {
-        const sent = sendSocket({
-          type: 'prompt',
-          conversationId: session.id,
-          turnId: pendingFirstPrompt.turnId,
-          agents: pendingPromptPlan?.agents || [],
-          prompt: pendingPromptPlan?.prompt || pendingFirstPrompt.userMessage,
-          userPrompt: pendingFirstPrompt.userMessage,
-          attachments: pendingFirstPrompt.attachments,
-          agentSnapshots: pendingPromptPlan?.agentSnapshots || [],
-          mode: 'parallel',
-          approveAll: settings.toolApprovalMode === 'allow-all',
-          denyAll: settings.toolApprovalMode === 'deny-all',
-        });
-        if (!sent) {
-          appendConversationError(session.id, pendingFirstPrompt.turnId, `WebSocket 未连接：${settings.wsUrl}`);
-        }
-      }
+      setSessions((current) => dedupeSessions([createdSession, ...current.filter((item) => item.id !== createdSession.id)]));
+      setActiveSessionId(createdSession.id);
+      requestWorkspaceFiles(createdSession.id);
       return;
     }
 
@@ -606,21 +512,6 @@ export default function App() {
             : session,
         ),
       );
-      return;
-    }
-
-    if (event.type === 'artifact.content' || event.type === 'artifact.error') {
-      const requestId = typeof event.requestId === 'string' ? event.requestId : '';
-      const pendingRequest = artifactRequestsRef.current.get(requestId);
-      if (!pendingRequest) return;
-      window.clearTimeout(pendingRequest.timer);
-      artifactRequestsRef.current.delete(requestId);
-
-      if (event.type === 'artifact.content' && isArtifactContent(event.artifact)) {
-        pendingRequest.resolve(event.artifact);
-      } else {
-        pendingRequest.reject(new Error(typeof event.message === 'string' ? event.message : '读取产物失败'));
-      }
       return;
     }
 

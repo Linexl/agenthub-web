@@ -234,7 +234,7 @@ export function createPromptPlan({
   includePlatformPrompt?: boolean;
   currentTime?: string;
 }) {
-  const selected = selectedAgents.length > 0 ? [selectedAgents[0]] : ['codex'];
+  const selected = selectedAgents.length > 0 ? [...new Set(selectedAgents)] : ['codex'];
   const customAgentById = new Map(customAgents.map((agent) => [agent.id, agent]));
   const snapshots = selected.map((agentId) =>
     createAgentPromptSnapshot({
@@ -263,7 +263,7 @@ export function createPromptPlan({
   ];
 
   return {
-    agents: safeSnapshots.map((snapshot) => snapshot.baseAgentId),
+    agents: [...new Set(safeSnapshots.map((snapshot) => snapshot.baseAgentId))],
     prompt: safeSnapshots[0]?.finalPrompt || userMessage,
     agentSnapshots: safeSnapshots,
   };

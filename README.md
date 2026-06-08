@@ -1,6 +1,6 @@
 # AgentHub Web
 
-AgentHub Web 是 AgentHub 的本地前端工作台，提供会话列表、聊天输入、Agent 配置、权限审批、附件上传和产物预览等界面能力。它通过 WebSocket 连接 `agenthub-acpx-proxy`，不直接访问本地文件系统。
+AgentHub Web 是 AgentHub 的本地前端工作台，提供会话列表、聊天输入、Agent 配置、权限审批、附件上传和产物预览等界面能力。它通过 HTTP API + SSE 连接 `agenthub-acpx-proxy`，不直接访问本地文件系统。
 
 ## 快速启动
 
@@ -18,7 +18,7 @@ http://127.0.0.1:5173
 前端默认连接：
 
 ```text
-ws://127.0.0.1:8765
+http://127.0.0.1:3001
 ```
 
 ## 常用命令

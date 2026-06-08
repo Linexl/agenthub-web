@@ -27,8 +27,14 @@ export function SettingsPage({
   onRestoreSession,
   onDeleteSession,
 }: SettingsPageProps) {
-  function selectDefaultAgent(agentId: string) {
-    onSettingsChange({ selectedAgents: [agentId] });
+  function toggleDefaultAgent(agentId: string) {
+    const selected = new Set(settings.selectedAgents);
+    if (selected.has(agentId)) {
+      selected.delete(agentId);
+    } else {
+      selected.add(agentId);
+    }
+    onSettingsChange({ selectedAgents: selected.size > 0 ? [...selected] : ['codex'] });
   }
 
   return (
@@ -49,13 +55,13 @@ export function SettingsPage({
           <section className="rounded-xl border border-border bg-card p-4">
             <div>
               <h3 className="text-sm font-semibold">连接</h3>
-              <p className="mt-1 text-sm text-muted-foreground">配置本地 AgentHub WebSocket 服务地址。</p>
+              <p className="mt-1 text-sm text-muted-foreground">配置本地 AgentHub HTTP API 服务地址。</p>
             </div>
             <label className="mt-3 block">
-              <span className="mb-1 block text-xs text-muted-foreground">WebSocket 地址</span>
+              <span className="mb-1 block text-xs text-muted-foreground">HTTP API 地址</span>
               <input
-                value={settings.wsUrl}
-                onChange={(event) => onSettingsChange({ wsUrl: event.target.value })}
+                value={settings.apiBaseUrl}
+                onChange={(event) => onSettingsChange({ apiBaseUrl: event.target.value })}
                 className="h-10 w-full rounded-lg border border-border bg-input-background px-3 text-sm outline-none focus:ring-2 focus:ring-ring"
               />
             </label>
@@ -64,16 +70,16 @@ export function SettingsPage({
           <section className="space-y-3">
             <div>
               <h3 className="text-sm font-semibold">默认 Agent</h3>
-              <p className="mt-1 text-sm text-muted-foreground">新会话和发送消息时默认使用一个基础 Agent。</p>
+              <p className="mt-1 text-sm text-muted-foreground">新会话和发送消息时默认使用这些基础 Agent。</p>
             </div>
             <div className="grid gap-2 sm:grid-cols-3">
               {AGENTS.map((agent) => {
-                const checked = settings.selectedAgents[0] === agent.id;
+                const checked = settings.selectedAgents.includes(agent.id);
                 return (
                   <button
                     key={agent.id}
                     type="button"
-                    onClick={() => selectDefaultAgent(agent.id)}
+                    onClick={() => toggleDefaultAgent(agent.id)}
                     className={`min-h-[120px] rounded-lg border p-3 text-left transition-colors ${
                       checked ? 'border-blue-500 bg-blue-50' : 'border-border bg-card hover:bg-accent'
                     }`}

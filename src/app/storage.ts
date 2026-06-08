@@ -1,4 +1,5 @@
 import { AGENTS } from './agenthub';
+import { normalizeApiBaseUrl } from './api';
 import type {
   AgentPromptSnapshot,
   AgentRunView,
@@ -15,7 +16,7 @@ const CUSTOM_AGENTS_KEY = 'agenthub.customAgents.v1';
 const LEGACY_SESSIONS_KEY = 'agenthub.sessions.v1';
 
 export const defaultSettings: SettingsState = {
-  wsUrl: 'ws://127.0.0.1:8765',
+  apiBaseUrl: 'http://127.0.0.1:3001',
   selectedAgents: ['codex'],
   toolApprovalMode: 'allow-all',
   promptEnhancementsEnabled: true,
@@ -72,7 +73,7 @@ export function saveCustomAgents(agents: CustomAgent[]) {
   localStorage.setItem(CUSTOM_AGENTS_KEY, JSON.stringify(agents.map(normalizeCustomAgent).filter(Boolean)));
 }
 
-function normalizeSettings(value: Partial<SettingsState> & { approveAll?: unknown; denyAll?: unknown }): SettingsState {
+function normalizeSettings(value: Partial<SettingsState> & { approveAll?: unknown; denyAll?: unknown; wsUrl?: unknown }): SettingsState {
   const selectedAgents = Array.isArray(value.selectedAgents)
     ? value.selectedAgents
         .filter((agent): agent is string => typeof agent === 'string' && agent.trim().length > 0)
@@ -89,7 +90,14 @@ function normalizeSettings(value: Partial<SettingsState> & { approveAll?: unknow
   return {
     ...defaultSettings,
     ...value,
-    selectedAgents: selectedAgents.length > 0 ? [selectedAgents[0]] : defaultSettings.selectedAgents,
+    apiBaseUrl: normalizeApiBaseUrl(
+      typeof value.apiBaseUrl === 'string'
+        ? value.apiBaseUrl
+        : typeof value.wsUrl === 'string'
+          ? value.wsUrl
+          : defaultSettings.apiBaseUrl,
+    ),
+    selectedAgents: selectedAgents.length > 0 ? selectedAgents : defaultSettings.selectedAgents,
     toolApprovalMode,
     promptEnhancementsEnabled:
       typeof value.promptEnhancementsEnabled === 'boolean'
