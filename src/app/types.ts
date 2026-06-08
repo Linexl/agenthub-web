@@ -70,6 +70,7 @@ export type AgentRunView = {
 export type LocalTurn = {
   id: string;
   userMessage: string;
+  attachments?: ChatAttachment[];
   backendPrompt?: BackendPromptDebug;
   runs: AgentRunView[];
   createdAt: string;
@@ -79,6 +80,7 @@ export type BackendPromptDebug = {
   agents: string[];
   prompt: string;
   userPrompt: string;
+  attachments?: ChatAttachment[];
   agentSnapshots: AgentPromptSnapshot[];
 };
 
@@ -113,6 +115,16 @@ export type ArtifactContent = {
   updatedAt?: string;
   mimeType: string;
   content: string;
+};
+
+export type ChatAttachment = {
+  id: string;
+  name: string;
+  path: string;
+  size: number;
+  mimeType: string;
+  url?: string;
+  uploadedAt?: string;
 };
 
 export type AgentOption = {

@@ -187,6 +187,7 @@ function normalizeTurn(value: unknown): LocalTurn {
   return {
     id: typeof record?.id === 'string' ? record.id : '',
     userMessage: typeof record?.userMessage === 'string' ? record.userMessage : '',
+    attachments: Array.isArray(record?.attachments) ? record.attachments.map(normalizeAttachment).filter(Boolean) : [],
     backendPrompt: normalizeBackendPrompt(record?.backendPrompt),
     runs: Array.isArray(record?.runs) ? record.runs.map(normalizeRun).filter(Boolean) : [],
     createdAt: timestamp,
@@ -202,9 +203,26 @@ function normalizeBackendPrompt(value: unknown): BackendPromptDebug | undefined 
       : [],
     prompt: record.prompt,
     userPrompt: typeof record.userPrompt === 'string' ? record.userPrompt : '',
+    attachments: Array.isArray(record.attachments) ? record.attachments.map(normalizeAttachment).filter(Boolean) : [],
     agentSnapshots: Array.isArray(record.agentSnapshots)
       ? record.agentSnapshots.map(normalizeAgentPromptSnapshot).filter(Boolean)
       : [],
+  };
+}
+
+function normalizeAttachment(value: unknown) {
+  const record = asRecord(value);
+  if (!record || typeof record.id !== 'string' || typeof record.name !== 'string' || typeof record.path !== 'string') {
+    return null;
+  }
+  return {
+    id: record.id,
+    name: record.name,
+    path: record.path,
+    size: typeof record.size === 'number' && Number.isFinite(record.size) ? record.size : 0,
+    mimeType: typeof record.mimeType === 'string' ? record.mimeType : '',
+    url: typeof record.url === 'string' ? record.url : undefined,
+    uploadedAt: typeof record.uploadedAt === 'string' ? record.uploadedAt : undefined,
   };
 }
 

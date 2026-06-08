@@ -3,6 +3,7 @@ import {
   Bot,
   ChevronDown,
   ChevronRight,
+  FileText,
   ShieldAlert,
 } from 'lucide-react';
 import { AGENTS, eventLabel, eventText, resolveAgentIdentity } from '../../agenthub';
@@ -20,6 +21,7 @@ import type {
   AgentRunView,
   ArtifactContent,
   BackendPromptDebug,
+  ChatAttachment,
   CustomAgent,
   LocalTurn,
   PermissionDecision,
@@ -417,6 +419,14 @@ function BackendPromptDebugBlock({ backendPrompt }: { backendPrompt: BackendProm
 
         <PromptDebugText title="prompt" content={backendPrompt.prompt} />
         <PromptDebugText title="userPrompt" content={backendPrompt.userPrompt} />
+        {backendPrompt.attachments?.length ? (
+          <div>
+            <div className="mb-1 font-medium">attachments</div>
+            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-white/80 p-2 font-mono text-[11px] leading-relaxed text-blue-950">
+              {JSON.stringify(backendPrompt.attachments, null, 2)}
+            </pre>
+          </div>
+        ) : null}
 
         {backendPrompt.agentSnapshots.map((snapshot) => (
           <details key={snapshot.agentId} className="rounded border border-blue-200 bg-white/70">
@@ -467,7 +477,14 @@ export function UserTurnBlock({
           <BackendPromptDebugBlock backendPrompt={turn.backendPrompt} />
         ) : null}
         <div className="rounded-2xl rounded-tr-md bg-blue-500 px-4 py-3 text-sm leading-relaxed text-white">
-          <div className="whitespace-pre-wrap">{turn.userMessage}</div>
+          {turn.userMessage ? <div className="whitespace-pre-wrap">{turn.userMessage}</div> : null}
+          {turn.attachments?.length ? (
+            <div className={turn.userMessage ? 'mt-3 grid gap-2 sm:grid-cols-2' : 'grid gap-2 sm:grid-cols-2'}>
+              {turn.attachments.map((attachment) => (
+                <UserAttachmentPreview key={attachment.id || attachment.path} attachment={attachment} />
+              ))}
+            </div>
+          ) : null}
         </div>
         <div className="mt-1 flex items-center justify-end gap-2 px-1">
           <span className="text-xs text-muted-foreground">{formatConversationTime(turn.createdAt)}</span>
@@ -476,4 +493,32 @@ export function UserTurnBlock({
       <div className="absolute -right-11 top-0 h-8 w-8 rounded-full bg-gradient-to-br from-purple-400 to-pink-400" />
     </div>
   );
+}
+
+function UserAttachmentPreview({ attachment }: { attachment: ChatAttachment }) {
+  const isImage = attachment.mimeType.startsWith('image/') && attachment.url;
+
+  return (
+    <div className="flex min-w-0 items-center gap-2 rounded-lg bg-white/15 p-2 text-white">
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white/15">
+        {isImage ? (
+          <img src={attachment.url} alt={attachment.name} className="h-full w-full object-cover" />
+        ) : (
+          <FileText className="h-5 w-5" />
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-xs font-medium">{attachment.name}</div>
+        <div className="mt-0.5 truncate text-[11px] text-white/80">
+          {formatAttachmentSize(attachment.size)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function formatAttachmentSize(size: number) {
+  if (size >= 1024 * 1024) return `${(size / 1024 / 1024).toFixed(1)} MB`;
+  if (size >= 1024) return `${Math.ceil(size / 1024)} KB`;
+  return `${size} B`;
 }

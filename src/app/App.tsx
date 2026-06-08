@@ -29,6 +29,7 @@ import type {
   AgentRunView,
   ArtifactContent,
   BackendPromptDebug,
+  ChatAttachment,
   ChatSession,
   ConnectionStatus,
   CustomAgent,
@@ -60,8 +61,14 @@ export default function App() {
     reject: (error: Error) => void;
     timer: number;
   }>());
+  const conversationCreateRequestsRef = useRef(new Map<string, {
+    resolve: (session: ChatSession) => void;
+    reject: (error: Error) => void;
+    timer: number;
+  }>());
   const pendingFirstPromptRef = useRef<{
     userMessage: string;
+    attachments: ChatAttachment[];
     selectedAgents: string[];
     includePromptEnhancements: boolean;
     turnId: string;
@@ -181,6 +188,11 @@ export default function App() {
         request.reject(new Error('WebSocket 已断开'));
         artifactRequestsRef.current.delete(requestId);
       }
+      for (const [requestId, request] of conversationCreateRequestsRef.current) {
+        window.clearTimeout(request.timer);
+        request.reject(new Error('WebSocket 已断开'));
+        conversationCreateRequestsRef.current.delete(requestId);
+      }
       if (socketRef.current === socket) {
         socketRef.current = null;
       }
@@ -196,6 +208,20 @@ export default function App() {
     if (!socket || socket.readyState !== WebSocket.OPEN) return false;
     socket.send(JSON.stringify(data));
     return true;
+  }
+
+  function httpBaseUrl() {
+    try {
+      const url = new URL(settings.wsUrl);
+      url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
+      url.port = '3001';
+      url.pathname = '';
+      url.search = '';
+      url.hash = '';
+      return url.toString().replace(/\/$/, '');
+    } catch {
+      return 'http://127.0.0.1:3001';
+    }
   }
 
   function newSession() {
@@ -292,9 +318,69 @@ export default function App() {
     setMainView('agents');
   }
 
-  function sendPrompt(prompt: string) {
+  async function ensureUploadSession(): Promise<ChatSession> {
+    if (!activeSession) throw new Error('请先创建会话。');
+    if (activeSession.id !== DRAFT_SESSION_ID && !activeSession.id.startsWith('pending_')) return activeSession;
+
+    const requestId = createId('convreq');
+    const sent = sendSocket({ type: 'conversation.create', agents: settings.selectedAgents, requestId });
+    if (!sent) throw new Error(`无法创建会话：${settings.wsUrl} 未连接。`);
+
+    return new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        conversationCreateRequestsRef.current.delete(requestId);
+        reject(new Error('创建会话超时'));
+      }, 15000);
+      conversationCreateRequestsRef.current.set(requestId, { resolve, reject, timer });
+    });
+  }
+
+  function uploadAttachment(
+    conversationId: string,
+    turnId: string,
+    file: File,
+    onProgress: (progress: number) => void,
+  ): Promise<ChatAttachment> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const uploadUrl = `${httpBaseUrl()}/api/conversations/${encodeURIComponent(conversationId)}/attachments?turnId=${encodeURIComponent(turnId)}`;
+      xhr.open('POST', uploadUrl);
+      xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+      xhr.setRequestHeader('X-AgentHub-File-Name', encodeURIComponent(file.name));
+      xhr.setRequestHeader('X-AgentHub-File-Type', file.type || 'application/octet-stream');
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+      };
+      xhr.onload = () => {
+        if (xhr.status < 200 || xhr.status >= 300) {
+          reject(new Error(readUploadError(xhr.responseText) || `上传失败：HTTP ${xhr.status}`));
+          return;
+        }
+        try {
+          const attachment = JSON.parse(xhr.responseText) as ChatAttachment;
+          resolve({
+            ...attachment,
+            url: attachment.url ? `${httpBaseUrl()}${attachment.url}` : undefined,
+          });
+        } catch {
+          reject(new Error('上传响应格式错误'));
+        }
+      };
+      xhr.onerror = () => reject(new Error('附件上传网络错误'));
+      xhr.send(file);
+    });
+  }
+
+  async function deleteAttachment(conversationId: string, attachment: ChatAttachment) {
+    if (!attachment.path) return;
+    const attachmentPath = attachment.path.split('/').map(encodeURIComponent).join('/');
+    const url = `${httpBaseUrl()}/api/conversations/${encodeURIComponent(conversationId)}/attachments/${attachmentPath}`;
+    await fetch(url, { method: 'DELETE' }).catch(() => undefined);
+  }
+
+  function sendPrompt(prompt: string, attachments: ChatAttachment[] = []) {
     const trimmed = prompt.trim();
-    if (!trimmed || !activeSession || activeSession.id.startsWith('pending_')) return;
+    if ((!trimmed && attachments.length === 0) || !activeSession || activeSession.id.startsWith('pending_')) return;
 
     const turnId = createId('turn');
     const updatedAt = new Date().toISOString();
@@ -313,6 +399,7 @@ export default function App() {
     if (activeSession.id === DRAFT_SESSION_ID) {
       pendingFirstPromptRef.current = {
         userMessage: trimmed,
+        attachments,
         selectedAgents: settings.selectedAgents,
         includePromptEnhancements: promptEnhancementsEnabled,
         turnId,
@@ -332,8 +419,9 @@ export default function App() {
             agents: promptPlan.agents,
             prompt: promptPlan.prompt,
             userPrompt: trimmed,
+            attachments,
             agentSnapshots: promptPlan.agentSnapshots,
-          })
+          }, attachments)
         : session,
     ));
 
@@ -344,6 +432,7 @@ export default function App() {
       agents: promptPlan.agents,
       prompt: promptPlan.prompt,
       userPrompt: trimmed,
+      attachments,
       agentSnapshots: promptPlan.agentSnapshots,
       mode: 'parallel',
       approveAll: settings.toolApprovalMode === 'allow-all',
@@ -414,8 +503,14 @@ export default function App() {
   function handleProxyEvent(event: ProxyEvent) {
     if (event.type === 'conversation.created') {
       const createdSession = createSessionFromEvent(event);
+      const requestId = typeof event.requestId === 'string' ? event.requestId : '';
+      const createRequest = conversationCreateRequestsRef.current.get(requestId);
+      if (createRequest) {
+        window.clearTimeout(createRequest.timer);
+        conversationCreateRequestsRef.current.delete(requestId);
+      }
       const pendingFirstPrompt = pendingFirstPromptRef.current;
-      pendingFirstPromptRef.current = null;
+      if (!createRequest) pendingFirstPromptRef.current = null;
       const pendingPromptPlan = pendingFirstPrompt
         ? createPromptPlan({
             selectedAgents: pendingFirstPrompt.selectedAgents,
@@ -441,15 +536,22 @@ export default function App() {
                   agents: pendingPromptPlan.agents,
                   prompt: pendingPromptPlan.prompt,
                   userPrompt: pendingFirstPrompt.userMessage,
+                  attachments: pendingFirstPrompt.attachments,
                   agentSnapshots: pendingPromptPlan.agentSnapshots,
                 }
               : undefined,
+            pendingFirstPrompt.attachments,
           )
         : createdSession;
 
       setSessions((current) => dedupeSessions([session, ...current.filter((item) => item.id !== session.id)]));
       setActiveSessionId(session.id);
       requestWorkspaceFiles(session.id);
+
+      if (createRequest) {
+        createRequest.resolve(session);
+        return;
+      }
 
       if (pendingFirstPrompt) {
         const sent = sendSocket({
@@ -459,6 +561,7 @@ export default function App() {
           agents: pendingPromptPlan?.agents || [],
           prompt: pendingPromptPlan?.prompt || pendingFirstPrompt.userMessage,
           userPrompt: pendingFirstPrompt.userMessage,
+          attachments: pendingFirstPrompt.attachments,
           agentSnapshots: pendingPromptPlan?.agentSnapshots || [],
           mode: 'parallel',
           approveAll: settings.toolApprovalMode === 'allow-all',
@@ -588,6 +691,9 @@ export default function App() {
           connectionStatus={connectionStatus}
           connectionError={connectionError}
           onSendPrompt={sendPrompt}
+          onEnsureUploadSession={ensureUploadSession}
+          onUploadAttachment={uploadAttachment}
+          onDeleteAttachment={deleteAttachment}
           onCancelTask={cancelTask}
           onPermissionResponse={respondToPermission}
           onSettingsChange={updateSettings}
@@ -662,6 +768,19 @@ function isArtifactContent(value: unknown): value is ArtifactContent {
   );
 }
 
+function readUploadError(text: string) {
+  try {
+    const parsed = JSON.parse(text) as { error?: unknown; message?: unknown };
+    return typeof parsed.error === 'string'
+      ? parsed.error
+      : typeof parsed.message === 'string'
+        ? parsed.message
+        : '';
+  } catch {
+    return text;
+  }
+}
+
 function appendUserTurn(
   session: ChatSession,
   userMessage: string,
@@ -669,6 +788,7 @@ function appendUserTurn(
   turnId: string,
   createdAt: string,
   backendPrompt?: BackendPromptDebug,
+  attachments: ChatAttachment[] = [],
 ): ChatSession {
   return {
     ...session,
@@ -680,6 +800,7 @@ function appendUserTurn(
       {
         id: turnId,
         userMessage,
+        attachments,
         backendPrompt,
         runs: [],
         createdAt,

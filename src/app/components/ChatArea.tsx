@@ -1,10 +1,11 @@
-import { FormEvent, KeyboardEvent, ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, KeyboardEvent, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AtSign,
   Bot,
   CheckCircle2,
   Loader2,
   Paperclip,
+  FileText,
   Send,
   ShieldCheck,
   ShieldX,
@@ -12,6 +13,7 @@ import {
   Sparkles,
   Square,
   Terminal,
+  X,
 } from 'lucide-react';
 import { formatConversationTime } from '../time';
 import {
@@ -38,6 +40,7 @@ import {
 } from './chat/ChatMessageBlocks';
 import type {
   ArtifactContent,
+  ChatAttachment,
   ChatSession,
   ConnectionStatus,
   CustomAgent,
@@ -54,7 +57,15 @@ type ChatAreaProps = {
   customAgents: CustomAgent[];
   connectionStatus: ConnectionStatus;
   connectionError: string;
-  onSendPrompt: (prompt: string) => void;
+  onSendPrompt: (prompt: string, attachments?: ChatAttachment[]) => void;
+  onEnsureUploadSession: () => Promise<ChatSession>;
+  onUploadAttachment: (
+    conversationId: string,
+    turnId: string,
+    file: File,
+    onProgress: (progress: number) => void,
+  ) => Promise<ChatAttachment>;
+  onDeleteAttachment: (conversationId: string, attachment: ChatAttachment) => Promise<void>;
   onCancelTask: () => void;
   onPermissionResponse: (params: {
     conversationId: string;
@@ -71,6 +82,19 @@ type ChatAreaProps = {
   onToggleRightPanel: () => void;
   onSelectAgent: (selection: AgentSelection) => void;
   onRenameSession: (sessionId: string, title: string) => void;
+};
+
+type AttachmentDraft = {
+  localId: string;
+  fileName: string;
+  size: number;
+  mimeType: string;
+  objectUrl?: string;
+  conversationId?: string;
+  uploaded?: ChatAttachment;
+  progress: number;
+  status: 'uploading' | 'uploaded' | 'error';
+  error?: string;
 };
 
 const EMOJI_OPTIONS = [
@@ -107,6 +131,9 @@ export function ChatArea({
   connectionStatus,
   connectionError: _connectionError,
   onSendPrompt,
+  onEnsureUploadSession,
+  onUploadAttachment,
+  onDeleteAttachment,
   onCancelTask,
   onPermissionResponse,
   onSettingsChange,
@@ -119,12 +146,16 @@ export function ChatArea({
   onRenameSession,
 }: ChatAreaProps) {
   const [prompt, setPrompt] = useState('');
+  const [attachmentDrafts, setAttachmentDrafts] = useState<AttachmentDraft[]>([]);
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
   const messagesScrollRef = useRef<HTMLDivElement | null>(null);
   const promptTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const attachmentDraftsRef = useRef<AttachmentDraft[]>([]);
   const previousSessionIdRef = useRef<string | undefined>();
   const shouldStickToBottomRef = useRef(true);
+  const uploadTurnIdRef = useRef('');
 
   const running = useMemo(
     () => Boolean(session?.turns.some((turn) => turn.runs.some((run) => run.status === 'running'))),
@@ -153,9 +184,30 @@ export function ChatArea({
     [conversationAgents],
   );
   const connected = connectionStatus === 'connected';
+  const uploadedAttachments = attachmentDrafts.flatMap((item) => item.uploaded ? [item.uploaded] : []);
+  const uploading = attachmentDrafts.some((item) => item.status === 'uploading');
+  const hasAttachmentError = attachmentDrafts.some((item) => item.status === 'error');
   const canSend = Boolean(
-    connected && session && !session.id.startsWith('pending_') && !running && prompt.trim(),
+    connected &&
+      session &&
+      !session.id.startsWith('pending_') &&
+      !running &&
+      !uploading &&
+      !hasAttachmentError &&
+      (prompt.trim() || uploadedAttachments.length > 0),
   );
+
+  useEffect(() => {
+    attachmentDraftsRef.current = attachmentDrafts;
+  }, [attachmentDrafts]);
+
+  useEffect(() => {
+    return () => {
+      attachmentDraftsRef.current.forEach((item) => {
+        if (item.objectUrl) URL.revokeObjectURL(item.objectUrl);
+      });
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const scrollElement = messagesScrollRef.current;
@@ -186,7 +238,12 @@ export function ChatArea({
 
   function sendCurrentPrompt() {
     if (!canSend) return;
-    onSendPrompt(prompt);
+    onSendPrompt(prompt, uploadedAttachments);
+    attachmentDrafts.forEach((item) => {
+      if (item.objectUrl) URL.revokeObjectURL(item.objectUrl);
+    });
+    setAttachmentDrafts([]);
+    uploadTurnIdRef.current = '';
     setPrompt('');
   }
 
@@ -218,6 +275,69 @@ export function ChatArea({
       const nextCursorPosition = start + emoji.length;
       textarea.setSelectionRange(nextCursorPosition, nextCursorPosition);
     });
+  }
+
+  async function handleFileInputChange(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files || []);
+    event.target.value = '';
+    if (!files.length || !connected || running) return;
+
+    const turnId = uploadTurnIdRef.current || createLocalId('turn');
+    uploadTurnIdRef.current = turnId;
+
+    let uploadSession: ChatSession;
+    try {
+      uploadSession = await onEnsureUploadSession();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '创建会话失败';
+      setAttachmentDrafts((current) => [
+        ...current,
+        ...files.map((file) => createFailedDraft(file, message)),
+      ]);
+      return;
+    }
+
+    for (const file of files) {
+      const localId = createLocalId('att');
+      const draft = createUploadingDraft(localId, uploadSession.id, file);
+      setAttachmentDrafts((current) => [...current, draft]);
+      onUploadAttachment(uploadSession.id, turnId, file, (progress) => {
+        setAttachmentDrafts((current) =>
+          current.map((item) => item.localId === localId ? { ...item, progress } : item),
+        );
+      })
+        .then((attachment) => {
+          setAttachmentDrafts((current) =>
+            current.map((item) =>
+              item.localId === localId
+                ? { ...item, uploaded: attachment, progress: 100, status: 'uploaded' }
+                : item,
+            ),
+          );
+        })
+        .catch((error) => {
+          setAttachmentDrafts((current) =>
+            current.map((item) =>
+              item.localId === localId
+                ? {
+                    ...item,
+                    progress: 0,
+                    status: 'error',
+                    error: error instanceof Error ? error.message : '上传失败',
+                  }
+                : item,
+            ),
+          );
+        });
+    }
+  }
+
+  function removeAttachment(draft: AttachmentDraft) {
+    if (draft.objectUrl) URL.revokeObjectURL(draft.objectUrl);
+    setAttachmentDrafts((current) => current.filter((item) => item.localId !== draft.localId));
+    if (draft.uploaded && draft.conversationId) {
+      onDeleteAttachment(draft.conversationId, draft.uploaded);
+    }
   }
 
   function respondToPermission(params: {
@@ -429,6 +549,19 @@ export function ChatArea({
               ))}
             </div>
           ) : null}
+          {attachmentDrafts.length > 0 ? (
+            <div className="border-b border-border px-3 py-3">
+              <div className="grid gap-2 sm:grid-cols-2">
+                {attachmentDrafts.map((draft) => (
+                  <AttachmentDraftCard
+                    key={draft.localId}
+                    draft={draft}
+                    onRemove={() => removeAttachment(draft)}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
           <textarea
             ref={promptTextareaRef}
             value={prompt}
@@ -440,7 +573,20 @@ export function ChatArea({
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-2">
             <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
               <div className="flex items-center gap-2">
-                <button type="button" className="rounded-lg p-2 transition-colors hover:bg-accent" title="附件">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  className="hidden"
+                  onChange={handleFileInputChange}
+                />
+                <button
+                  type="button"
+                  className="rounded-lg p-2 transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+                  title="附件"
+                  disabled={!connected || running}
+                  onClick={() => fileInputRef.current?.click()}
+                >
                   <Paperclip className="h-4 w-4" />
                 </button>
                 <button type="button" className="rounded-lg p-2 transition-colors hover:bg-accent" title="提及 Agent">
@@ -612,4 +758,91 @@ function AgentListAvatar({ agent }: { agent: ConversationAgentSummary }) {
       <Bot className="h-3.5 w-3.5 text-white" />
     </div>
   );
+}
+
+function AttachmentDraftCard({
+  draft,
+  onRemove,
+}: {
+  draft: AttachmentDraft;
+  onRemove: () => void;
+}) {
+  const isImage = draft.mimeType.startsWith('image/');
+  const statusLabel =
+    draft.status === 'uploading'
+      ? `上传中 ${draft.progress}%`
+      : draft.status === 'error'
+        ? draft.error || '上传失败'
+        : '已上传';
+
+  return (
+    <div className="flex min-w-0 items-center gap-3 rounded-lg border border-border bg-background p-2">
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted">
+        {isImage && draft.objectUrl ? (
+          <img src={draft.objectUrl} alt={draft.fileName} className="h-full w-full object-cover" />
+        ) : (
+          <FileText className="h-5 w-5 text-muted-foreground" />
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-medium">{draft.fileName}</div>
+        <div className={`mt-0.5 truncate text-xs ${draft.status === 'error' ? 'text-red-600' : 'text-muted-foreground'}`}>
+          {formatFileSize(draft.size)} · {statusLabel}
+        </div>
+        {draft.status === 'uploading' ? (
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+            <div className="h-full bg-blue-500 transition-all" style={{ width: `${draft.progress}%` }} />
+          </div>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        title="删除附件"
+        aria-label="删除附件"
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
+function createUploadingDraft(localId: string, conversationId: string, file: File): AttachmentDraft {
+  return {
+    localId,
+    conversationId,
+    fileName: file.name,
+    size: file.size,
+    mimeType: file.type || 'application/octet-stream',
+    objectUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
+    progress: 0,
+    status: 'uploading',
+  };
+}
+
+function createFailedDraft(file: File, error: string): AttachmentDraft {
+  return {
+    localId: createLocalId('att'),
+    fileName: file.name,
+    size: file.size,
+    mimeType: file.type || 'application/octet-stream',
+    objectUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
+    progress: 0,
+    status: 'error',
+    error,
+  };
+}
+
+function createLocalId(prefix: string) {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return `${prefix}_${crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`;
+  }
+  return `${prefix}_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+}
+
+function formatFileSize(size: number) {
+  if (size >= 1024 * 1024) return `${(size / 1024 / 1024).toFixed(1)} MB`;
+  if (size >= 1024) return `${Math.ceil(size / 1024)} KB`;
+  return `${size} B`;
 }
