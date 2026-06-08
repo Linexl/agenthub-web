@@ -494,12 +494,15 @@ export function UserTurnBlock({
     return (
       <div className="relative">
         <div className="min-w-0 w-fit max-w-full">
-          <div className="rounded-2xl rounded-tl-md border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm leading-relaxed text-indigo-950">
+          <div className="mb-2 flex items-center gap-2">
+            <span className="text-sm font-medium">
+              {turn.kind === 'orchestrator' ? 'Orchestrator' : '系统'}
+            </span>
+            <span className="text-xs text-muted-foreground">{formatConversationTime(turn.createdAt)}</span>
+          </div>
+          <div className="rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3 text-sm leading-relaxed text-card-foreground">
             {turn.userMessage ? <div className="whitespace-pre-wrap">{turn.userMessage}</div> : null}
             {turn.dispatches?.length ? <DispatchCards dispatches={turn.dispatches} /> : null}
-          </div>
-          <div className="mt-1 flex items-center gap-2 px-1">
-            <span className="text-xs text-muted-foreground">{formatConversationTime(turn.createdAt)}</span>
           </div>
         </div>
         {turn.kind === 'orchestrator' && orchestratorAvatar ? (
