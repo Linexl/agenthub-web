@@ -346,7 +346,16 @@ export default function App() {
     let targetSession = activeSession;
     const defaultAgentId = targetSession.defaultAgentId || getDefaultAgentId(settings.selectedAgents);
     const explicitMentionedAgentIds = uniqueAgentIds(mentionedAgentIds);
-    const targetAgentIds = explicitMentionedAgentIds.length > 0 ? explicitMentionedAgentIds : [defaultAgentId];
+    const existingGroupMode = Boolean(
+      targetSession.isGroupMode ||
+      (targetSession.introducedAgentIds?.length || 0) > 1
+    );
+    const groupModeWithoutMention = Boolean(existingGroupMode && explicitMentionedAgentIds.length === 0);
+    const targetAgentIds = groupModeWithoutMention
+      ? []
+      : explicitMentionedAgentIds.length > 0
+        ? explicitMentionedAgentIds
+        : [defaultAgentId];
 
     if (targetSession.id === DRAFT_SESSION_ID) {
       try {
@@ -372,6 +381,31 @@ export default function App() {
       ...targetAgentIds,
     ]);
     const isGroupMode = Boolean(targetSession.isGroupMode || nextIntroducedAgentIds.length > 1 || explicitMentionedAgentIds.length > 1);
+    if (groupModeWithoutMention) {
+      updateSessions((current) => current.map((item) =>
+        item.id === targetSession.id
+          ? appendUserTurn(item, trimmed, [], turnId, updatedAt, {
+              agents: [],
+              prompt: trimmed,
+              userPrompt: trimmed,
+              attachments,
+              agentSnapshots: [],
+            }, attachments, {
+              mentionedAgentIds: [],
+              targetAgentIds: [],
+              defaultAgentId,
+              introducedAgentIds: nextIntroducedAgentIds,
+              isGroupMode,
+              kind: 'user',
+              originTurnId: turnId,
+              dispatchRound: 0,
+            })
+          : item,
+      ));
+      void runOrchestrator(targetSession.id, turnId);
+      return;
+    }
+
     const groupContextSession = {
       ...targetSession,
       introducedAgentIds: nextIntroducedAgentIds,
@@ -664,6 +698,12 @@ export default function App() {
       agent: 'system',
       message,
     });
+  }
+
+  function updateSessions(updater: (current: ChatSession[]) => ChatSession[]) {
+    const next = updater(sessionsRef.current);
+    sessionsRef.current = next;
+    setSessions(next);
   }
 
   function appendSystemTurn(conversationId: string, message: string, originTurnId?: string, dispatchRound?: number) {

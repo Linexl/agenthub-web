@@ -639,7 +639,7 @@ export function ChatArea({
               <section key={turn.id} className="space-y-3 px-11">
                 <UserTurnBlock turn={turn} />
                 <div className="space-y-3">
-                  {turn.kind === 'orchestrator' || turn.kind === 'system' ? null : turn.runs.length === 0 ? (
+                  {turn.kind === 'orchestrator' || turn.kind === 'system' || turn.targetAgentIds?.length === 0 ? null : turn.runs.length === 0 ? (
                     <div className="relative">
                       <div className="absolute -left-11 top-0 flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500">
                         <Bot className="h-4 w-4 text-white" />
