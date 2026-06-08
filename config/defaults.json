@@ -1,4 +1,54 @@
 {
+  "_comments": {
+    "format": "本文件必须是标准 JSON，不能使用 // 或 /* */ 注释；说明集中放在 _comments 和 _examples，运行时代码会忽略这些说明字段。",
+    "defaultAgentId": "新会话没有显式选择时使用的基础 Agent id。必须匹配 agents[].id。示例：\"codex\"。",
+    "orchestratorAgentId": "前端内部 Orchestrator 的固定 Agent id。该 id 不出现在用户可 @ 列表中，但会用于 SSE 事件归属和独立 acpx session。示例：\"agenthub_orchestrator\"。",
+    "agents": "基础 Agent 列表。基础 Agent 定义 provider、runtime、默认 System Prompt、工具边界和权限边界。用户创建自定义 Agent 时必须基于这里的某个基础 Agent。",
+    "agents[].id": "基础 Agent 唯一 id，只允许小写字母、数字、下划线和短横线，最长 40。示例：\"codex\"。",
+    "agents[].name": "界面展示名称。示例：\"Codex\"。",
+    "agents[].description": "Agent 能力描述，会展示在设置页、Agent 管理页和 @ 选择列表中。",
+    "agents[].provider": "供应方标识，可选值：codex、claude、opencode、openai、local。",
+    "agents[].runtime": "显示用运行时名称，也用于文档表达。真正调用 acpx 的基础 Agent id 由 agentPrompts[].baseAgent 传给代理。",
+    "agents[].defaultSystemPrompt": "基础 Agent 默认提示词。创建自定义 Agent 和组装 Prompt 时可作为身份说明参考。",
+    "agents[].availableTools": "该基础 Agent 可开放给自定义 Agent 的工具全集。示例：[\"read-files\", \"write-files\", \"run-shell\"]。",
+    "agents[].defaultTools": "默认启用工具，必须是 availableTools 的子集。",
+    "agents[].permissionBoundary": "权限边界，可选值：read-only、workspace-write、full-access。",
+    "agents[].builtIn": "是否内置基础 Agent。当前内置 Agent 不允许在界面中直接编辑。",
+    "settings": "前端首次加载默认设置。用户在设置页保存后，以 localStorage 的 agenthub.settings.v2 为准。",
+    "settings.apiBaseUrl": "代理 HTTP/SSE 基础地址。示例：\"http://127.0.0.1:3001\"。如果填 ws/wss，前端会转换为 http/https。",
+    "settings.selectedAgents": "新会话默认启用的基础 Agent id 列表。示例：[\"codex\"]。",
+    "settings.toolApprovalMode": "工具权限默认处理方式。allow-all 会提交 approveAll=true；deny-all 会提交 denyAll=true。",
+    "settings.promptEnhancementsEnabled": "是否启用平台 Prompt、每轮 Prompt 和自定义 Agent Prompt 组装。调试模式关闭时界面强制按启用处理。",
+    "settings.debugMode": "是否显示调试入口、Prompt 快照、工作区路径和底层事件。",
+    "settings.orchestrator": "群聊 Orchestrator 默认配置。只有群聊模式才会调用。",
+    "settings.orchestrator.baseAgentId": "Orchestrator 底层使用的基础 Agent id。示例：\"codex\"。",
+    "settings.orchestrator.avatarIcon": "Orchestrator 头像图标 id，来自前端头像图标集合。示例：\"messages\"。",
+    "settings.orchestrator.avatarColor": "Orchestrator 头像渐变 class。示例：\"from-indigo-500 to-blue-600\"。",
+    "settings.orchestrator.systemPrompt": "Orchestrator 调度提示词。必须要求模型只输出 JSON。",
+    "settings.orchestrator.maxDispatchRounds": "单次用户消息最多触发的 Orchestrator 调度轮数，代码会限制在 1 到 8。示例：3。",
+    "settings.orchestrator.maxDispatchesPerAgent": "单次用户消息中同一 Agent 最多被 Orchestrator 调度次数，代码会限制在 1 到 8。示例：3。"
+  },
+  "_examples": {
+    "agent": {
+      "id": "local_reviewer",
+      "name": "Local Reviewer",
+      "description": "本地代码审查 Agent。",
+      "provider": "local",
+      "runtime": "acpx/local-reviewer",
+      "defaultSystemPrompt": "专注代码审查，优先指出风险和缺失测试。",
+      "availableTools": ["read-files", "run-shell"],
+      "defaultTools": ["read-files"],
+      "permissionBoundary": "read-only",
+      "builtIn": true
+    },
+    "settings": {
+      "apiBaseUrl": "http://127.0.0.1:3001",
+      "selectedAgents": ["codex", "claude"],
+      "toolApprovalMode": "allow-all",
+      "promptEnhancementsEnabled": true,
+      "debugMode": false
+    }
+  },
   "defaultAgentId": "codex",
   "orchestratorAgentId": "agenthub_orchestrator",
   "agents": [
