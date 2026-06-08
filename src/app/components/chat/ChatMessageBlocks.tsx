@@ -470,22 +470,37 @@ function UserAttachmentPreview({ attachment }: { attachment: ChatAttachment }) {
   const isImage = attachment.mimeType.startsWith('image/') && attachment.url;
 
   return (
-    <div className="flex min-w-0 items-center gap-2 rounded-lg bg-white/15 p-2 text-white">
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white/15">
+    <div className="flex min-h-[64px] min-w-0 items-center gap-2 rounded-lg border border-blue-100 bg-white p-2 text-slate-900 shadow-sm">
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border border-blue-100 bg-blue-50">
         {isImage ? (
           <img src={attachment.url} alt={attachment.name} className="h-full w-full object-cover" />
         ) : (
-          <FileText className="h-5 w-5" />
+          <FileText className="h-5 w-5 text-blue-600" />
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-xs font-medium">{attachment.name}</div>
-        <div className="mt-0.5 truncate text-[11px] text-white/80">
-          {formatAttachmentSize(attachment.size)}
+        <div className="truncate text-xs font-semibold" title={attachment.name}>{attachment.name}</div>
+        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
+          <span className="truncate">{formatAttachmentSize(attachment.size)}</span>
+          {attachment.mimeType ? (
+            <>
+              <span className="h-1 w-1 shrink-0 rounded-full bg-slate-300" />
+              <span className="truncate">{formatAttachmentType(attachment.mimeType)}</span>
+            </>
+          ) : null}
         </div>
       </div>
     </div>
   );
+}
+
+function formatAttachmentType(mimeType: string) {
+  const [category, subtype] = mimeType.split('/');
+  if (!category || !subtype) return mimeType;
+  if (category === 'image') return subtype.toUpperCase();
+  if (category === 'text') return subtype.toUpperCase();
+  if (subtype === 'pdf') return 'PDF';
+  return category.toUpperCase();
 }
 
 function formatAttachmentSize(size: number) {
