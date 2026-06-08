@@ -1,4 +1,4 @@
-import { AGENTS, DEFAULT_ORCHESTRATOR_SYSTEM_PROMPT } from './agenthub';
+import { AGENTS, defaultSettings } from './config';
 import { normalizeApiBaseUrl } from './api';
 import type {
   AgentPromptSnapshot,
@@ -14,22 +14,6 @@ const SESSIONS_KEY = 'agenthub.sessions.v2';
 const SETTINGS_KEY = 'agenthub.settings.v2';
 const CUSTOM_AGENTS_KEY = 'agenthub.customAgents.v1';
 const LEGACY_SESSIONS_KEY = 'agenthub.sessions.v1';
-
-export const defaultSettings: SettingsState = {
-  apiBaseUrl: 'http://127.0.0.1:3001',
-  selectedAgents: ['codex'],
-  toolApprovalMode: 'allow-all',
-  promptEnhancementsEnabled: true,
-  debugMode: false,
-  orchestrator: {
-    baseAgentId: 'codex',
-    avatarIcon: 'messages',
-    avatarColor: 'from-indigo-500 to-blue-600',
-    systemPrompt: DEFAULT_ORCHESTRATOR_SYSTEM_PROMPT,
-    maxDispatchRounds: 3,
-    maxDispatchesPerAgent: 3,
-  },
-};
 
 export function loadSessions(): ChatSession[] {
   try {

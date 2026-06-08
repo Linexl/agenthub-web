@@ -16,56 +16,9 @@ import type {
 } from './types';
 import platformPrompt from '../../prompts/platform-prompt.md?raw';
 import everyTurnPrompt from '../../prompts/every-turn-prompt.md?raw';
+import { AGENTS, DEFAULT_AGENT_ID, ORCHESTRATOR_AGENT_ID } from './config';
 
-export const ORCHESTRATOR_AGENT_ID = 'agenthub_orchestrator';
-
-export const DEFAULT_ORCHESTRATOR_SYSTEM_PROMPT = [
-  '你是 AgentHub 群聊 Orchestrator，只负责判断当前群聊是否需要继续调度已引入的 Agent。',
-  '你只能从 dispatchableAgents 中选择 Agent，不能引入新 Agent，也不能调度自己。',
-  '如果当前任务已经完成或无需继续协作，返回空 dispatches。',
-  '只有需要向用户展示调度说明时 display 才返回 "true"，否则返回 "false"。',
-  '必须只输出 JSON，不要输出 Markdown 代码块或额外解释。',
-  'JSON 结构：{"display":"true","displayMessage":"可展示给用户的简短说明","dispatches":[{"agentName":"必须匹配可调度 Agent 名称","title":"任务标题","instruction":"发给该 Agent 的具体任务"}]}',
-].join('\n');
-
-export const AGENTS: AgentOption[] = [
-  {
-    id: 'codex',
-    name: 'Codex',
-    description: 'OpenAI 提供的代码助手，支持仓库理解、代码实现、补丁编辑和工程任务自动化。',
-    provider: 'codex',
-    runtime: 'acpx/codex',
-    defaultSystemPrompt: '作为严谨的软件工程 Agent，优先理解仓库结构，按现有工程模式完成实现、测试与审查。',
-    availableTools: ['read-files', 'write-files', 'run-shell', 'apply-patch', 'request-approval'],
-    defaultTools: ['read-files', 'write-files', 'run-shell', 'apply-patch'],
-    permissionBoundary: 'workspace-write',
-    builtIn: true,
-  },
-  {
-    id: 'claude',
-    name: 'Claude Code',
-    description: 'Anthropic 提供的代码助手，支持项目理解、文件编辑、需求拆解和编码工作流协作。',
-    provider: 'claude',
-    runtime: 'acpx/claude-code',
-    defaultSystemPrompt: '作为代码协作 Agent，聚焦需求拆解、上下文理解、文件编辑和实现建议。',
-    availableTools: ['read-files', 'write-files', 'run-shell', 'request-approval'],
-    defaultTools: ['read-files', 'write-files', 'run-shell'],
-    permissionBoundary: 'workspace-write',
-    builtIn: true,
-  },
-  {
-    id: 'opencode',
-    name: 'OpenCode',
-    description: 'OpenCode 提供的终端代码助手，支持代码生成、仓库操作和命令执行。',
-    provider: 'opencode',
-    runtime: 'acpx/opencode',
-    defaultSystemPrompt: '作为终端代码协作 Agent，聚焦代码生成、仓库操作、命令执行和多模型开发工作流。',
-    availableTools: ['read-files', 'write-files', 'run-shell', 'request-approval'],
-    defaultTools: ['read-files', 'write-files', 'run-shell'],
-    permissionBoundary: 'workspace-write',
-    builtIn: true,
-  },
-];
+export { AGENTS, DEFAULT_AGENT_ID, ORCHESTRATOR_AGENT_ID } from './config';
 
 export type AgentIdentity = {
   id: string;
@@ -106,7 +59,7 @@ export function createSessionFromEvent(event: ProxyEvent): ChatSession {
     workspaceName: typeof event.workspaceName === 'string' ? event.workspaceName : id,
     workspacePath: typeof event.workspacePath === 'string' ? event.workspacePath : '',
     agents,
-    defaultAgentId: agents[0]?.agent || 'codex',
+    defaultAgentId: agents[0]?.agent || DEFAULT_AGENT_ID,
     introducedAgentIds: [],
     isGroupMode: false,
     createdAt: timestamp,
@@ -147,7 +100,7 @@ export function ensureAgent(agents: ConversationAgent[], agent: string) {
 }
 
 export function getDefaultAgentId(settingsAgents: string[]) {
-  return settingsAgents.find((agent) => agent !== ORCHESTRATOR_AGENT_ID) || 'codex';
+  return settingsAgents.find((agent) => agent !== ORCHESTRATOR_AGENT_ID) || DEFAULT_AGENT_ID;
 }
 
 export function allMentionableAgents(customAgents: CustomAgent[]): MentionableAgent[] {
@@ -300,7 +253,7 @@ export function createPromptPlan({
   includePlatformPrompt?: boolean;
   currentTime?: string;
 }) {
-  const selected = uniqueAgentIds((targetAgentIds || selectedAgents).length > 0 ? (targetAgentIds || selectedAgents) : ['codex']);
+  const selected = uniqueAgentIds((targetAgentIds || selectedAgents).length > 0 ? (targetAgentIds || selectedAgents) : [DEFAULT_AGENT_ID]);
   const customAgentById = new Map(customAgents.map((agent) => [agent.id, agent]));
   const mentionableAgents = allMentionableAgents(customAgents);
   const agentNamesById = new Map(mentionableAgents.map((agent) => [agent.id, agent.name]));
@@ -327,7 +280,7 @@ export function createPromptPlan({
   );
   const safeSnapshots = snapshots.length > 0 ? snapshots : [
     createAgentPromptSnapshot({
-      selectedAgentId: 'codex',
+      selectedAgentId: DEFAULT_AGENT_ID,
       conversationId,
       turnId,
       workspacePath,

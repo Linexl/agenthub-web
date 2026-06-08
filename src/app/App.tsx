@@ -18,6 +18,7 @@ import {
   ensureAgent,
   eventText,
   getDefaultAgentId,
+  DEFAULT_AGENT_ID,
   isTextEvent,
   isThoughtEvent,
   ORCHESTRATOR_AGENT_ID,
@@ -61,7 +62,7 @@ export default function App() {
   const [connectionError, setConnectionError] = useState('');
   const [mainView, setMainView] = useState<'chat' | 'agents' | 'settings'>('chat');
   const [agentSelection, setAgentSelection] = useState<AgentSelection>(() => (
-    customAgents[0] ? { type: 'custom', id: customAgents[0].id } : { type: 'base', id: 'codex' }
+    customAgents[0] ? { type: 'custom', id: customAgents[0].id } : { type: 'base', id: DEFAULT_AGENT_ID }
   ));
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
   const eventSourcesRef = useRef(new Map<string, EventSource>());
@@ -115,7 +116,7 @@ export default function App() {
 
   useEffect(() => {
     if (!settings.debugMode && agentSelection.type === 'orchestrator') {
-      setAgentSelection(customAgents[0] ? { type: 'custom', id: customAgents[0].id } : { type: 'base', id: 'codex' });
+      setAgentSelection(customAgents[0] ? { type: 'custom', id: customAgents[0].id } : { type: 'base', id: DEFAULT_AGENT_ID });
     }
   }, [agentSelection.type, customAgents, settings.debugMode]);
 

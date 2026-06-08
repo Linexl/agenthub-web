@@ -1,5 +1,5 @@
 import { Archive, Check, RotateCcw, Settings, ShieldCheck, ShieldX, Sparkles, Trash2 } from 'lucide-react';
-import { AGENTS } from '../agenthub';
+import { AGENTS, DEFAULT_AGENT_ID } from '../agenthub';
 import { formatConversationTime } from '../time';
 import type { ChatSession, SettingsState } from '../types';
 import {
@@ -34,7 +34,7 @@ export function SettingsPage({
     } else {
       selected.add(agentId);
     }
-    onSettingsChange({ selectedAgents: selected.size > 0 ? [...selected] : ['codex'] });
+    onSettingsChange({ selectedAgents: selected.size > 0 ? [...selected] : [DEFAULT_AGENT_ID] });
   }
 
   return (
