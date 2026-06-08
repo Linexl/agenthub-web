@@ -1,6 +1,7 @@
 import { MouseEvent, PointerEvent, useEffect, useRef, useState } from 'react';
 import {
   Bot,
+  BotMessageSquare,
   CheckCircle2,
   Circle,
   Home,
@@ -494,6 +495,7 @@ function SessionListSection({
         ) : (
           sessions.map((session) => {
             const visibleAgents = filterVisibleConversationAgents(summarizeConversationAgents(session, customAgents));
+            const groupChat = Boolean(session.isGroupMode || visibleAgents.length > 1);
             const agentNames = visibleAgents
               .map((agent) => agent.name)
               .join(', ');
@@ -546,7 +548,11 @@ function SessionListSection({
                     </div>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <div className="flex min-w-0 flex-1 items-center gap-1">
-                        <Bot className="h-3 w-3 shrink-0" />
+                        {groupChat ? (
+                          <BotMessageSquare className="h-3 w-3 shrink-0 text-blue-500" />
+                        ) : (
+                          <Bot className="h-3 w-3 shrink-0" />
+                        )}
                         <span className="block min-w-0 truncate">{agentNames || '未选择 Agent'}</span>
                       </div>
                       <span className="shrink-0">{formatRelativeTime(session.updatedAt, nowMs)}</span>
