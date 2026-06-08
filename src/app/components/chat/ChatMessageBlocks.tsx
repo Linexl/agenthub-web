@@ -351,7 +351,7 @@ export function RunBlock({
   const errorText = errorEvent ? eventText(errorEvent) : '';
   const parsedArtifactResult = useMemo(() => parseArtifactsFromText(run.content), [run.content]);
   const displayContent =
-    parsedArtifactResult.content || errorText || (run.status === 'running' ? '等待 Agent 输出...' : '没有文本输出。');
+    parsedArtifactResult.content || errorText || (run.status === 'running' ? '' : '没有文本输出。');
   const identity = resolveRunAgentIdentity({ agent: run.agent, backendPrompt, customAgents });
   const isOrchestratorRun = run.agent === ORCHESTRATOR_AGENT_ID || identity.name === 'Orchestrator';
   const promptSnapshot = findRunPromptSnapshot(run, backendPrompt);
@@ -442,7 +442,7 @@ export function RunBlock({
               </div>
             ) : null}
 
-            <MarkdownMessage content={displayContent} />
+            {displayContent ? <MarkdownMessage content={displayContent} /> : null}
             {run.status === 'running' ? <TypingDots /> : null}
 
             {debugMode && importantEvents.length > 0 ? (
