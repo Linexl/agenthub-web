@@ -7,7 +7,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { AGENTS, ORCHESTRATOR_AGENT_ID, eventLabel, eventText, resolveAgentIdentity } from '../../agenthub';
-import { formatConversationTime } from '../../time';
+import { formatRelativeTime } from '../../time';
 import { BaseAgentLogo } from '../BaseAgentLogo';
 import { CustomAgentAvatar } from '../AgentAvatar';
 import { MarkdownMessage } from './MarkdownMessage';
@@ -29,6 +29,13 @@ import type {
   PermissionDecision,
   PermissionReview,
 } from '../../types';
+
+function runStatusLabel(status: AgentRunView['status']) {
+  if (status === 'running') return '工作中';
+  if (status === 'error') return '失败';
+  if (status === 'cancelled') return '已取消';
+  return '已完成';
+}
 
 function displayEventLabel(event: AgentRunView['events'][number]) {
   if (event.type === 'stderr') return '标准错误';
@@ -313,6 +320,7 @@ export function RunBlock({
   customAgents,
   debugMode,
   showThoughtProcess,
+  nowMs,
   conversationId,
   orchestratorAvatar,
   onReadArtifact,
@@ -322,6 +330,7 @@ export function RunBlock({
   customAgents: CustomAgent[];
   debugMode: boolean;
   showThoughtProcess: boolean;
+  nowMs: number;
   conversationId: string;
   orchestratorAvatar?: Pick<OrchestratorSettings, 'avatarIcon' | 'avatarColor'>;
   onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
@@ -377,7 +386,7 @@ export function RunBlock({
     };
   }, [agentInfoOpen]);
 
-  const runCompleted = run.status !== 'running';
+  const runMeta = `${runStatusLabel(run.status)} · ${formatRelativeTime(run.updatedAt, nowMs)}`;
 
   return (
     <div className="relative" ref={agentInfoRef}>
@@ -401,6 +410,7 @@ export function RunBlock({
       <div className="min-w-0 w-fit max-w-full">
         <div className="mb-2 flex items-center gap-2">
           <span className="text-sm font-medium">{identity.name}</span>
+          <span className="text-xs text-muted-foreground">{runMeta}</span>
         </div>
         {debugMode && promptSnapshot ? <RunPromptDebugBlock snapshot={promptSnapshot} /> : null}
         <div className="space-y-2">
@@ -443,11 +453,6 @@ export function RunBlock({
           {artifacts.length > 0 ? (
             <ArtifactMessageBubble artifacts={artifacts} onPreview={setPreviewArtifact} />
           ) : null}
-          {runCompleted ? (
-            <div className="flex items-center gap-2 px-1">
-              <span className="text-xs text-muted-foreground">{formatConversationTime(run.updatedAt)}</span>
-            </div>
-          ) : null}
         </div>
       </div>
       <ArtifactPreviewModal
@@ -474,9 +479,11 @@ function PromptDebugText({ title, content }: { title: string; content: string })
 export function UserTurnBlock({
   turn,
   orchestratorAvatar,
+  nowMs,
 }: {
   turn: LocalTurn;
   orchestratorAvatar?: Pick<OrchestratorSettings, 'avatarIcon' | 'avatarColor'>;
+  nowMs: number;
 }) {
   if (turn.kind === 'orchestrator' || turn.kind === 'system') {
     return (
@@ -486,13 +493,13 @@ export function UserTurnBlock({
             <span className="text-sm font-medium">
               {turn.kind === 'orchestrator' ? 'Orchestrator' : '系统'}
             </span>
+            <span className="text-xs text-muted-foreground">
+              已完成 · {formatRelativeTime(turn.createdAt, nowMs)}
+            </span>
           </div>
           <div className="rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3 text-sm leading-relaxed text-card-foreground">
             {turn.userMessage ? <div className="whitespace-pre-wrap">{turn.userMessage}</div> : null}
             {turn.dispatches?.length ? <DispatchCards dispatches={turn.dispatches} /> : null}
-          </div>
-          <div className="mt-1 flex items-center gap-2 px-1">
-            <span className="text-xs text-muted-foreground">{formatConversationTime(turn.createdAt)}</span>
           </div>
         </div>
         {turn.kind === 'orchestrator' && orchestratorAvatar ? (
@@ -517,6 +524,11 @@ export function UserTurnBlock({
   return (
     <div className="relative">
       <div className="ml-auto min-w-0 w-fit max-w-full">
+        <div className="mb-2 flex items-center justify-end gap-2">
+          <span className="text-xs text-muted-foreground">
+            已发送 · {formatRelativeTime(turn.createdAt, nowMs)}
+          </span>
+        </div>
         <div className="rounded-2xl rounded-tr-md bg-blue-500 px-4 py-3 text-sm leading-relaxed text-white">
           {turn.userMessage ? <div className="whitespace-pre-wrap">{turn.userMessage}</div> : null}
           {turn.attachments?.length ? (
@@ -526,9 +538,6 @@ export function UserTurnBlock({
               ))}
             </div>
           ) : null}
-        </div>
-        <div className="mt-1 flex items-center justify-end gap-2 px-1">
-          <span className="text-xs text-muted-foreground">{formatConversationTime(turn.createdAt)}</span>
         </div>
       </div>
       <div className="absolute -right-11 top-0 h-8 w-8 rounded-full bg-gradient-to-br from-purple-400 to-pink-400" />

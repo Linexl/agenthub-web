@@ -15,7 +15,7 @@ import {
   Terminal,
   X,
 } from 'lucide-react';
-import { formatConversationTime } from '../time';
+import { formatConversationTime, formatRelativeTime } from '../time';
 import {
   allMentionableAgents,
   countConversationAgents,
@@ -172,6 +172,7 @@ export function ChatArea({
   const previousSessionIdRef = useRef<string | undefined>();
   const shouldStickToBottomRef = useRef(true);
   const uploadTurnIdRef = useRef('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const running = useMemo(
     () => Boolean(session?.turns.some((turn) => turn.runs.some((run) => run.status === 'running'))),
@@ -226,6 +227,11 @@ export function ChatArea({
       !hasAttachmentError &&
       (prompt.trim() || uploadedAttachments.length > 0),
   );
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     attachmentDraftsRef.current = attachmentDrafts;
@@ -701,6 +707,7 @@ export function ChatArea({
                     <UserTurnBlock
                       turn={turn}
                       orchestratorAvatar={settings.orchestrator}
+                      nowMs={nowMs}
                     />
                   )}
                   <div className="space-y-3">
@@ -712,7 +719,9 @@ export function ChatArea({
                         <div className="min-w-0 w-fit max-w-full">
                           <div className="mb-2 flex items-center gap-2">
                             <span className="text-sm font-medium">AgentHub</span>
-                            <span className="text-xs text-muted-foreground">waiting...</span>
+                            <span className="text-xs text-muted-foreground">
+                              工作中 · {formatRelativeTime(turn.createdAt, nowMs)}
+                            </span>
                           </div>
                           <div className="w-fit rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3">
                             <div className="flex items-center gap-1">
@@ -732,6 +741,7 @@ export function ChatArea({
                           customAgents={customAgents}
                           debugMode={debugMode}
                           showThoughtProcess={settings.showThoughtProcess}
+                          nowMs={nowMs}
                           conversationId={session.id}
                           orchestratorAvatar={settings.orchestrator}
                           onReadArtifact={onReadArtifact}
