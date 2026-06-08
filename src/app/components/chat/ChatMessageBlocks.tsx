@@ -91,6 +91,7 @@ function MessageActions({
   onToggleContextPin?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const hoverVisibleClass = 'opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100';
 
   async function copyMessage() {
     if (!copyText.trim()) return;
@@ -104,11 +105,11 @@ function MessageActions({
   }
 
   return (
-    <div className="absolute bottom-0 right-0 z-10 flex items-center gap-1 opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+    <div className="absolute bottom-0 right-0 z-10 flex items-center gap-1">
       <button
         type="button"
         onClick={copyMessage}
-        className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={`flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${hoverVisibleClass}`}
         title={copied ? '已复制' : '复制'}
         aria-label={copied ? '已复制' : '复制'}
       >
@@ -119,7 +120,7 @@ function MessageActions({
           type="button"
           onClick={onRegenerate}
           disabled={!canRegenerate || !onRegenerate}
-          className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
+          className={`flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 ${hoverVisibleClass}`}
           title="重新生成"
           aria-label="重新生成"
         >
@@ -131,7 +132,7 @@ function MessageActions({
         onClick={onToggleContextPin}
         disabled={!onToggleContextPin}
         className={`flex h-6 w-6 items-center justify-center rounded hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40 ${
-          pinned ? 'text-blue-600' : 'text-muted-foreground hover:text-foreground'
+          pinned ? 'text-blue-600' : `text-muted-foreground hover:text-foreground ${hoverVisibleClass}`
         }`}
         title={pinned ? '取消长期上下文' : '固定为长期上下文'}
         aria-label={pinned ? '取消长期上下文' : '固定为长期上下文'}
