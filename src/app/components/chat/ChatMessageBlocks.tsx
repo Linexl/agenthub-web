@@ -531,21 +531,29 @@ export function UserTurnBlock({
 }
 
 function DispatchCards({ dispatches }: { dispatches: NonNullable<LocalTurn['dispatches']> }) {
+  const numberColors = ['bg-blue-500', 'bg-purple-500', 'bg-emerald-500', 'bg-amber-500'];
+
   return (
     <div className="mt-3 grid gap-2">
       {dispatches.map((dispatch, index) => (
         <div
           key={`${dispatch.agentName}-${index}`}
-          className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-slate-900 shadow-sm"
+          className="flex items-start gap-2 rounded-lg bg-accent px-3 py-2 text-accent-foreground"
         >
-          <div className="mb-1 flex items-center justify-between gap-3">
-            <span className="truncate text-xs font-semibold text-indigo-700">@{dispatch.agentName}</span>
-            <span className="shrink-0 rounded bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-700">
-              {dispatch.title}
+          <div
+            className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded ${numberColors[index % numberColors.length]}`}
+          >
+            <span className="text-xs font-medium leading-none text-white">
+              {index + 1}
             </span>
           </div>
-          <div className="whitespace-pre-wrap text-xs leading-relaxed text-slate-700">
-            {dispatch.instruction}
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium">
+              @{dispatch.agentName} - {dispatch.title}
+            </div>
+            <div className="mt-0.5 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
+              {dispatch.instruction}
+            </div>
           </div>
         </div>
       ))}
