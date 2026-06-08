@@ -198,6 +198,16 @@ function AgentInfoCard({ identity }: { identity: RunAgentIdentity }) {
   );
 }
 
+function TypingDots() {
+  return (
+    <div className="flex items-center gap-1 px-4 pb-3 pt-0" role="status" aria-label="输出中">
+      <span className="h-2 w-2 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '0ms' }} />
+      <span className="h-2 w-2 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '150ms' }} />
+      <span className="h-2 w-2 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: '300ms' }} />
+    </div>
+  );
+}
+
 export function PermissionCard({
   titlePrefix,
   permission,
@@ -431,6 +441,7 @@ export function RunBlock({
             ) : null}
 
             <MarkdownMessage content={displayContent} />
+            {run.status === 'running' ? <TypingDots /> : null}
 
             {debugMode && importantEvents.length > 0 ? (
               <div className="space-y-1 border-t border-border bg-muted px-3 py-2">
