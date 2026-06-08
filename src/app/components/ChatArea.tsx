@@ -477,7 +477,7 @@ export function ChatArea({
           ) : (
             session.turns.map((turn) => (
               <section key={turn.id} className="space-y-3 px-11">
-                <UserTurnBlock turn={turn} debugMode={debugMode} />
+                <UserTurnBlock turn={turn} />
                 <div className="space-y-3">
                   {turn.runs.length === 0 ? (
                     <div className="relative">

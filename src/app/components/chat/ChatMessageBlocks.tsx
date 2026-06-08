@@ -19,6 +19,7 @@ import {
 } from './Artifacts';
 import type {
   AgentRunView,
+  AgentPromptSnapshot,
   ArtifactContent,
   BackendPromptDebug,
   ChatAttachment,
@@ -103,6 +104,32 @@ function RunAgentAvatar({ identity }: { identity: RunAgentIdentity }) {
     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-purple-500">
       <Bot className="h-4 w-4 text-white" />
     </div>
+  );
+}
+
+function findRunPromptSnapshot(run: AgentRunView, backendPrompt?: BackendPromptDebug) {
+  if (!backendPrompt?.agentSnapshots.length) return undefined;
+
+  return (
+    backendPrompt.agentSnapshots.find((snapshot) => snapshot.agentId === run.agent) ||
+    backendPrompt.agentSnapshots.find((snapshot) => snapshot.baseAgentId === run.agent)
+  );
+}
+
+function RunPromptDebugBlock({ snapshot }: { snapshot: AgentPromptSnapshot }) {
+  return (
+    <details className="mb-2 overflow-hidden rounded-lg border border-blue-200 bg-blue-50 text-left text-blue-950">
+      <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
+        发送到后端的完整 Prompt
+      </summary>
+      <div className="space-y-3 border-t border-blue-200 px-3 py-3 text-xs">
+        <div className="rounded bg-white/70 px-2 py-1">
+          <span className="font-medium">Agent名称：</span>
+          <span>{snapshot.name}</span>
+        </div>
+        <PromptDebugText title="finalPrompt" content={snapshot.finalPrompt} />
+      </div>
+    </details>
   );
 }
 
@@ -291,6 +318,7 @@ export function RunBlock({
   const displayContent =
     parsedArtifactResult.content || errorText || (run.status === 'running' ? '等待 Agent 输出...' : '没有文本输出。');
   const identity = resolveRunAgentIdentity({ agent: run.agent, backendPrompt, customAgents });
+  const promptSnapshot = findRunPromptSnapshot(run, backendPrompt);
   const artifacts = parsedArtifactResult.artifacts;
   const [previewArtifact, setPreviewArtifact] = useState<ParsedArtifact | null>(null);
   const [agentInfoOpen, setAgentInfoOpen] = useState(false);
@@ -348,6 +376,7 @@ export function RunBlock({
           <span className="text-sm font-medium">{identity.name}</span>
           <span className="text-xs text-muted-foreground">{runMeta}</span>
         </div>
+        {debugMode && promptSnapshot ? <RunPromptDebugBlock snapshot={promptSnapshot} /> : null}
         <div className="space-y-2">
           <div className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card">
             {hasThought ? (
@@ -399,59 +428,6 @@ export function RunBlock({
   );
 }
 
-function BackendPromptDebugBlock({ backendPrompt }: { backendPrompt: BackendPromptDebug }) {
-  return (
-    <details className="mb-2 overflow-hidden rounded-lg border border-blue-200 bg-blue-50 text-left text-blue-950">
-      <summary className="cursor-pointer px-3 py-2 text-xs font-medium">
-        发送到后端的完整 Prompt
-      </summary>
-      <div className="space-y-3 border-t border-blue-200 px-3 py-3 text-xs">
-        <div className="grid gap-2 sm:grid-cols-2">
-          <div className="rounded bg-white/70 px-2 py-1">
-            <span className="font-medium">Agents：</span>
-            <span>{backendPrompt.agents.join(', ') || '未指定'}</span>
-          </div>
-          <div className="rounded bg-white/70 px-2 py-1">
-            <span className="font-medium">Snapshots：</span>
-            <span>{backendPrompt.agentSnapshots.length}</span>
-          </div>
-        </div>
-
-        <PromptDebugText title="prompt" content={backendPrompt.prompt} />
-        <PromptDebugText title="userPrompt" content={backendPrompt.userPrompt} />
-        {backendPrompt.attachments?.length ? (
-          <div>
-            <div className="mb-1 font-medium">attachments</div>
-            <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-white/80 p-2 font-mono text-[11px] leading-relaxed text-blue-950">
-              {JSON.stringify(backendPrompt.attachments, null, 2)}
-            </pre>
-          </div>
-        ) : null}
-
-        {backendPrompt.agentSnapshots.map((snapshot) => (
-          <details key={snapshot.agentId} className="rounded border border-blue-200 bg-white/70">
-            <summary className="cursor-pointer px-2 py-1.5 font-medium">
-              {snapshot.name} ({snapshot.agentId} → {snapshot.baseAgentId})
-            </summary>
-            <div className="space-y-2 border-t border-blue-100 p-2">
-              <div className="flex flex-wrap gap-2 text-blue-900">
-                <span>Runtime: {snapshot.runtime || '未指定'}</span>
-                <span>Provider: {snapshot.provider || '未指定'}</span>
-                <span>Tools: {snapshot.enabledTools.join(', ') || '无'}</span>
-              </div>
-              <PromptDebugText title="platform" content={snapshot.promptParts.platform} />
-              <PromptDebugText title="everyTurn" content={snapshot.promptParts.everyTurn} />
-              <PromptDebugText title="customAgent" content={snapshot.promptParts.customAgent || '未配置'} />
-              <PromptDebugText title="finalSystemPrompt" content={snapshot.finalSystemPrompt} />
-              <PromptDebugText title="finalPrompt" content={snapshot.finalPrompt} />
-            </div>
-          </details>
-        ))}
-      </div>
-    </details>
-  );
-}
-
 function PromptDebugText({ title, content }: { title: string; content: string }) {
   return (
     <div>
@@ -465,17 +441,12 @@ function PromptDebugText({ title, content }: { title: string; content: string })
 
 export function UserTurnBlock({
   turn,
-  debugMode,
 }: {
   turn: LocalTurn;
-  debugMode: boolean;
 }) {
   return (
     <div className="relative">
       <div className="ml-auto min-w-0 w-fit max-w-full">
-        {debugMode && turn.backendPrompt ? (
-          <BackendPromptDebugBlock backendPrompt={turn.backendPrompt} />
-        ) : null}
         <div className="rounded-2xl rounded-tr-md bg-blue-500 px-4 py-3 text-sm leading-relaxed text-white">
           {turn.userMessage ? <div className="whitespace-pre-wrap">{turn.userMessage}</div> : null}
           {turn.attachments?.length ? (
