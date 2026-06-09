@@ -9,6 +9,7 @@ type PptxPreviewProps = {
 export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreviewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const successfulRenderKeyRef = useRef('');
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -41,6 +42,8 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
     let cancelled = false;
     let previewer: { preview(file: ArrayBuffer): Promise<unknown>; destroy(): void } | null = null;
     const abortController = new AbortController();
+    const renderKey = `${src}::${mode}`;
+    if (successfulRenderKeyRef.current === renderKey && wrapper.childElementCount > 0) return undefined;
 
     setLoading(true);
     setError('');
@@ -58,10 +61,16 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
         const width = Math.max(320, viewport.width);
         const viewHeight = Math.max(240, viewport.height);
         previewer = pptxPreview.init(wrapperRef.current, { width, height: viewHeight, mode });
-        return previewer.preview(buffer);
+        return previewer.preview(buffer).then(() => {
+          if (!cancelled) {
+            successfulRenderKeyRef.current = renderKey;
+            normalizeRenderedPptx(wrapperRef.current);
+          }
+        });
       })
       .catch((renderError) => {
         if (cancelled || abortController.signal.aborted) return;
+        successfulRenderKeyRef.current = '';
         setError(renderError instanceof Error ? renderError.message : 'PPTX 预览失败');
       })
       .finally(() => {
@@ -72,9 +81,9 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
       cancelled = true;
       abortController.abort();
       previewer?.destroy();
-      wrapper.innerHTML = '';
+      if (successfulRenderKeyRef.current !== renderKey) wrapper.innerHTML = '';
     };
-  }, [mode, src, viewport.height, viewport.width]);
+  }, [mode, src, viewport.width]);
 
   return (
     <div ref={containerRef} className="relative h-full w-full overflow-auto bg-white" style={{ height }}>
@@ -97,4 +106,17 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
       />
     </div>
   );
+}
+
+function normalizeRenderedPptx(root: HTMLDivElement | null) {
+  if (!root) return;
+  const previewWrapper = root.querySelector<HTMLElement>('.pptx-preview-wrapper');
+  if (previewWrapper) {
+    previewWrapper.style.setProperty('background', '#fff', 'important');
+    previewWrapper.style.removeProperty('height');
+    previewWrapper.style.setProperty('min-height', '100%');
+  }
+  root.querySelectorAll<HTMLElement>('.pptx-preview-slide-wrapper').forEach((slide) => {
+    slide.style.setProperty('box-shadow', '0 1px 4px rgba(15, 23, 42, 0.16)');
+  });
 }
