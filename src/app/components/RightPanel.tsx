@@ -313,7 +313,7 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
         </div>
       ) : null}
 
-      <div className="h-16 shrink-0 px-3 py-3">
+      <div className="h-[52px] shrink-0 px-3 pb-2 pt-1.5">
         <div
           className="grid h-full gap-1 rounded-lg bg-muted/60 p-1"
           style={{ gridTemplateColumns: `repeat(${visibleTabs.length}, minmax(0, 1fr))` }}

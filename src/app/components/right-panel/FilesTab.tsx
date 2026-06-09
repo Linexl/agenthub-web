@@ -19,16 +19,20 @@ export function FilesTab({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 px-4 pb-1 pt-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="text-sm font-semibold leading-none">Changed Files</h3>
-            {summaryItems.length ? (
-              <div className="mt-1.5 text-xs text-muted-foreground">{summaryItems.join(',')}</div>
-            ) : null}
-          </div>
+      <div className="shrink-0 px-4 pb-2 pt-1">
+        <div className="flex min-h-10 min-w-0 items-center gap-2">
+          <span className="shrink-0 text-sm font-semibold">文件变更</span>
+          {summaryItems.length ? (
+            summaryItems.map((item) => (
+              <span key={item} className="min-w-0 truncate rounded-md bg-muted/60 px-2 py-1 text-xs text-muted-foreground">
+                {item}
+              </span>
+            ))
+          ) : (
+            <span className="shrink-0 rounded-md bg-muted/60 px-2 py-1 text-xs text-muted-foreground">暂无变更</span>
+          )}
           {loading ? (
-            <RefreshCcw className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
+            <RefreshCcw className="ml-auto h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
           ) : null}
         </div>
       </div>
