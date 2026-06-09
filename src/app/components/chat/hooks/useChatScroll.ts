@@ -12,6 +12,22 @@ export function useChatScroll({
 
   useLayoutEffect(() => {
     const scrollElement = messagesScrollRef.current;
+    const contentElement = scrollElement?.firstElementChild;
+    if (!scrollElement || !(contentElement instanceof HTMLElement) || typeof ResizeObserver === 'undefined') return;
+
+    const observer = new ResizeObserver(() => {
+      if (!shouldStickToBottomRef.current) return;
+      requestAnimationFrame(() => {
+        scrollElement.scrollTop = scrollElement.scrollHeight;
+      });
+    });
+    observer.observe(contentElement);
+
+    return () => observer.disconnect();
+  }, [session?.id]);
+
+  useLayoutEffect(() => {
+    const scrollElement = messagesScrollRef.current;
     if (!scrollElement) return;
 
     const sessionChanged = previousSessionIdRef.current !== session?.id;
