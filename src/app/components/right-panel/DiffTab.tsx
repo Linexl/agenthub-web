@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useState } from 'react';
 import type { WorkspaceDiffFile, WorkspaceDiffResponse } from '../../types';
 
 export function DiffTab({
@@ -9,6 +10,18 @@ export function DiffTab({
   loading: boolean;
   activeFilePath?: string;
 }) {
+  const initialSelectedPath = useMemo(() => {
+    if (!diff?.files.length) return '';
+    return diff.files.find((file) => file.path === activeFilePath)?.path || diff.files[0].path;
+  }, [activeFilePath, diff]);
+  const [selectedFilePath, setSelectedFilePath] = useState(initialSelectedPath);
+
+  useEffect(() => {
+    setSelectedFilePath(initialSelectedPath);
+  }, [initialSelectedPath]);
+
+  const selectedFile = diff?.files.find((file) => file.path === selectedFilePath) || diff?.files[0];
+
   if (loading) return <Empty text="正在加载 Diff..." />;
   if (!diff) return <Empty text="暂无 Diff 数据" />;
 
@@ -23,35 +36,48 @@ export function DiffTab({
           <span className="shrink-0 rounded-md bg-blue-100 px-2 py-1 text-xs text-blue-600">
             +{diff.summary.additions} -{diff.summary.deletions}
           </span>
-          {activeFilePath ? (
+          {selectedFile?.path ? (
             <span className="min-w-0 truncate rounded-md bg-muted/60 px-2 py-1 font-mono text-xs text-muted-foreground">
-              {activeFilePath}
+              {selectedFile.path}
             </span>
           ) : null}
         </div>
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-[180px_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-[132px_minmax(0,1fr)]">
         <div className="min-h-0 overflow-auto border-r border-border p-2">
           {diff.files.length === 0 ? (
             <div className="px-2 py-3 text-xs text-muted-foreground">没有文件变更。</div>
           ) : (
-            diff.files.map((file) => (
-              <div key={file.path} className="rounded-md px-2 py-1.5">
-                <div className="truncate text-xs font-medium" title={file.path}>{file.path}</div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">
-                  <span className="text-emerald-600">+{file.additions}</span>
-                  <span> </span>
-                  <span className="text-red-600">-{file.deletions}</span>
-                </div>
-              </div>
-            ))
+            diff.files.map((file) => {
+              const selected = file.path === selectedFile?.path;
+              return (
+                <button
+                  key={file.path}
+                  type="button"
+                  onClick={() => setSelectedFilePath(file.path)}
+                  className={`w-full rounded-md px-2 py-1.5 text-left transition-colors ${
+                    selected
+                      ? 'bg-primary/10 text-primary ring-1 ring-primary/20'
+                      : 'text-foreground hover:bg-accent hover:text-accent-foreground'
+                  }`}
+                  aria-current={selected ? 'true' : undefined}
+                >
+                  <div className="truncate text-xs font-medium" title={file.path}>{file.path}</div>
+                  <div className="mt-0.5 text-[11px] text-muted-foreground">
+                    <span className="text-emerald-600">+{file.additions}</span>
+                    <span> </span>
+                    <span className="text-red-600">-{file.deletions}</span>
+                  </div>
+                </button>
+              );
+            })
           )}
         </div>
         <div className="min-h-0 overflow-auto bg-[#0d1117]">
-          {diff.files.length === 0 ? (
+          {!selectedFile ? (
             <Empty text="没有可显示的 Diff" dark />
           ) : (
-            diff.files.map((file) => <DiffFileBlock key={file.path} file={file} />)
+            <DiffFileBlock file={selectedFile} />
           )}
         </div>
       </div>
