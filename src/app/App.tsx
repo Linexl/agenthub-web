@@ -506,8 +506,11 @@ export default function App() {
     const turnId = requestedTurnId || createId('turn');
     const updatedAt = new Date().toISOString();
     let targetSession = activeSession;
-    const defaultAgentId = resolveSessionDefaultAgentId(targetSession, settings.selectedAgents);
     const explicitMentionedAgentIds = uniqueAgentIds(mentionedAgentIds);
+    const defaultAgentId =
+      targetSession.id === DRAFT_SESSION_ID && explicitMentionedAgentIds.length > 0
+        ? explicitMentionedAgentIds[0]
+        : resolveSessionDefaultAgentId(targetSession, settings.selectedAgents);
     const existingGroupMode = Boolean(
       targetSession.isGroupMode ||
       (targetSession.introducedAgentIds?.length || 0) > 1
@@ -521,9 +524,13 @@ export default function App() {
 
     if (targetSession.id === DRAFT_SESSION_ID) {
       try {
+        const initialAgentIds =
+          explicitMentionedAgentIds.length > 0
+            ? targetAgentIds
+            : uniqueAgentIds([defaultAgentId, ...targetAgentIds]);
         const event = await requestJson<ProxyEvent>(settings, '/api/conversations', {
           method: 'POST',
-          body: JSON.stringify({ agents: uniqueAgentIds([defaultAgentId, ...targetAgentIds]) }),
+          body: JSON.stringify({ agents: initialAgentIds }),
         });
         targetSession = {
           ...createSessionFromEvent(event),
