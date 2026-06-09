@@ -1,5 +1,5 @@
-import { Braces, Code2, FileCode2, FileText, Hash, Save, ScrollText, TerminalSquare } from 'lucide-react';
-import { useMemo, useRef } from 'react';
+import { Braces, Code2, FileCode2, FileText, Hash, Maximize2, Save, ScrollText, TerminalSquare } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import hljs from 'highlight.js/lib/core';
 import bash from 'highlight.js/lib/languages/bash';
 import css from 'highlight.js/lib/languages/css';
@@ -42,7 +42,7 @@ export function EditTab({
 }: {
   editor: EditorState;
   onContentChange: (content: string) => void;
-  onSave: () => void;
+  onSave: (content?: string) => void;
 }) {
   const language = languageFromPath(editor.path);
   const highlightedHtml = useMemo(() => highlightCode(editor.content, language), [editor.content, language]);
@@ -51,6 +51,16 @@ export function EditTab({
   const gutterWidth = `${Math.max(2.25, String(lineCount).length * 0.62 + 1.5)}rem`;
   const highlightRef = useRef<HTMLPreElement | null>(null);
   const gutterScrollRef = useRef<HTMLDivElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  const fullscreenSrcDoc = useMemo(
+    () => fullscreenEditorHtml({
+      content: editor.content,
+      fileName: editor.file?.name || '',
+      path: editor.path || '',
+    }),
+    [editor.content, editor.file?.name, editor.path],
+  );
 
   function syncScroll(scrollTop: number, scrollLeft: number) {
     if (highlightRef.current) {
@@ -58,6 +68,30 @@ export function EditTab({
     }
     if (gutterScrollRef.current) gutterScrollRef.current.scrollTop = scrollTop;
   }
+
+  useEffect(() => {
+    if (!fullscreenOpen) return;
+    function onMessage(event: MessageEvent) {
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      const data = event.data as { type?: string; content?: string };
+      if (data.type === 'agenthub.fullscreenEdit.close') {
+        setFullscreenOpen(false);
+        return;
+      }
+      if (typeof data.content !== 'string') return;
+      if (data.type === 'agenthub.fullscreenEdit.apply') {
+        onContentChange(data.content);
+        return;
+      }
+      if (data.type === 'agenthub.fullscreenEdit.save') {
+        onContentChange(data.content);
+        onSave(data.content);
+        setFullscreenOpen(false);
+      }
+    }
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [fullscreenOpen, onContentChange, onSave]);
 
   if (!editor.path) return <Empty text="请先在“文件”中选择要编辑的文件" />;
   if (editor.loading) return <Empty text="正在读取文件..." />;
@@ -82,14 +116,21 @@ export function EditTab({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <span className={`text-xs ${editor.dirty ? 'text-amber-600' : 'text-muted-foreground'}`}>
-            {editor.dirty ? '未保存' : '已保存'}
-          </span>
+          {editor.dirty ? <span className="text-xs text-amber-600">未保存</span> : null}
+          <button
+            type="button"
+            onClick={() => setFullscreenOpen(true)}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            title="全屏编辑"
+            aria-label="全屏编辑"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             disabled={!editor.dirty || editor.saving}
-            onClick={onSave}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-blue-500 px-3 text-xs font-medium text-white transition-colors hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-45"
+            onClick={() => onSave()}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Save className="h-3.5 w-3.5" />
             {editor.saving ? '保存中' : '保存'}
@@ -130,6 +171,17 @@ export function EditTab({
           </div>
         </div>
       </div>
+      {fullscreenOpen ? (
+        <div className="fixed inset-0 z-50 bg-background">
+          <iframe
+            ref={iframeRef}
+            title="全屏编辑器"
+            srcDoc={fullscreenSrcDoc}
+            sandbox="allow-scripts"
+            className="h-full w-full border-0"
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -197,6 +249,54 @@ function escapeHtml(value: string) {
     '"': '&quot;',
     "'": '&#39;',
   }[char] || char));
+}
+
+function fullscreenEditorHtml({ content, fileName, path }: { content: string; fileName: string; path: string }) {
+  return `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; background: #0d1117; color: #e5e7eb; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .shell { display: flex; height: 100vh; flex-direction: column; }
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 56px; padding: 0 18px; border-bottom: 1px solid #1f2937; background: #111827; }
+    .title { min-width: 0; }
+    .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 650; color: #f8fafc; }
+    .path { margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; color: #94a3b8; }
+    .actions { display: flex; gap: 8px; }
+    button { height: 32px; border: 1px solid #334155; border-radius: 6px; background: #0f172a; color: #cbd5e1; padding: 0 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    button:hover { background: #1e293b; color: #f8fafc; }
+    .save { border-color: #2563eb; color: #dbeafe; }
+    textarea { flex: 1; width: 100%; min-height: 0; resize: none; border: 0; outline: none; background: #0d1117; color: #e5e7eb; padding: 20px; font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; tab-size: 2; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="bar">
+      <div class="title">
+        <div class="name">${escapeHtml(fileName)}</div>
+        <div class="path">${escapeHtml(path)}</div>
+      </div>
+      <div class="actions">
+        <button id="apply">应用</button>
+        <button id="save" class="save">保存</button>
+        <button id="close">关闭</button>
+      </div>
+    </div>
+    <textarea id="editor" spellcheck="false">${escapeHtml(content)}</textarea>
+  </div>
+  <script>
+    const editor = document.getElementById('editor');
+    const send = (type) => parent.postMessage({ type, content: editor.value }, '*');
+    document.getElementById('apply').addEventListener('click', () => send('agenthub.fullscreenEdit.apply'));
+    document.getElementById('save').addEventListener('click', () => send('agenthub.fullscreenEdit.save'));
+    document.getElementById('close').addEventListener('click', () => parent.postMessage({ type: 'agenthub.fullscreenEdit.close' }, '*'));
+    editor.focus();
+  </script>
+</body>
+</html>`;
 }
 
 function Empty({ text, path, danger }: { text: string; path?: string; danger?: boolean }) {

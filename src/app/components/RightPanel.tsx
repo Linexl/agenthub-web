@@ -213,20 +213,23 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
   const contextTitle = activePath || '当前工作区';
   const hasSession = Boolean(conversationId);
 
-  async function saveEditor() {
-    if (!conversationId || !editor.path || !editor.dirty || editor.saving) return;
+  async function saveEditor(nextContent?: string) {
+    const content = nextContent ?? editor.content;
+    const dirty = content !== editor.originalContent;
+    if (!conversationId || !editor.path || !dirty || editor.saving) return;
     setEditor((current) => ({ ...current, saving: true, error: undefined }));
     try {
       const response = await saveWorkspaceFile(settings, conversationId, {
         path: editor.path,
-        content: editor.content,
+        content,
         message: `更新 ${editor.path}`,
         baseVersionId: editor.loadedVersionId,
         baseUpdatedAt: editor.loadedUpdatedAt,
       });
       setEditor((current) => ({
         ...current,
-        originalContent: current.content,
+        content,
+        originalContent: content,
         dirty: false,
         saving: false,
         loadedVersionId: response.version?.id || current.loadedVersionId,
@@ -325,7 +328,7 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
                 dirty: content !== current.originalContent,
               }))
             }
-            onSave={() => void saveEditor()}
+            onSave={(content) => void saveEditor(content)}
           />
         ) : state.activeTab === 'files' ? (
           <FilesTab
