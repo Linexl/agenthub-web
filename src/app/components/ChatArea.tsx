@@ -89,13 +89,15 @@ export function ChatArea({
 }: ChatAreaProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [quoteDrafts, setQuoteDrafts] = useState<QuoteDraft[]>([]);
-  const nowMs = useNowTicker();
   const connected = connectionStatus === 'connected';
 
   const running = useMemo(
-    () => Boolean(session?.turns.some((turn) => turn.runs.some((run) => run.status === 'running'))),
+    () => Boolean(session?.turns.some((turn) =>
+      turn.runs.some((run) => run.status === 'running') || isTurnAwaitingRuns(turn),
+    )),
     [session],
   );
+  const nowMs = useNowTicker(running ? 1_000 : 30_000);
   const pendingPermissions = useMemo(() => {
     if (!session) return [];
     return session.turns.flatMap((turn) =>
@@ -300,4 +302,13 @@ function createQuoteId() {
   const cryptoApi = globalThis.crypto;
   if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
   return `quote_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function isTurnAwaitingRuns(turn: ChatSession['turns'][number]) {
+  return (
+    turn.kind !== 'orchestrator' &&
+    turn.kind !== 'system' &&
+    turn.targetAgentIds?.length !== 0 &&
+    turn.runs.length === 0
+  );
 }
