@@ -156,7 +156,7 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
       ) : null}
       <div
         ref={wrapperRef}
-        className="mx-auto min-h-full w-full max-w-full [&_.pptx-preview-slide-wrapper]:max-w-full [&_.pptx-preview-slide-wrapper]:shadow-sm [&_.pptx-preview-wrapper]:!bg-white [&_.pptx-preview-wrapper]:mx-auto [&_.pptx-preview-wrapper]:max-w-full"
+        className="mx-auto min-h-full w-full max-w-full pb-6 [&_.pptx-preview-slide-wrapper]:max-w-full [&_.pptx-preview-slide-wrapper]:shadow-sm [&_.pptx-preview-wrapper]:!bg-white [&_.pptx-preview-wrapper]:mx-auto [&_.pptx-preview-wrapper]:max-w-full"
       />
     </div>
   );
@@ -171,6 +171,8 @@ function normalizeRenderedPptx(root: HTMLDivElement | null) {
     previewWrapper.style.setProperty('min-height', '100%');
     previewWrapper.style.setProperty('max-width', '100%');
     previewWrapper.style.setProperty('overflow-x', 'hidden');
+    previewWrapper.style.setProperty('padding-bottom', '24px');
+    previewWrapper.style.setProperty('box-sizing', 'border-box');
   }
   root.querySelectorAll<HTMLElement>('.pptx-preview-slide-wrapper').forEach((slide) => {
     slide.style.setProperty('box-shadow', '0 1px 4px rgba(15, 23, 42, 0.16)');
@@ -198,6 +200,8 @@ async function renderFallbackPreview(buffer: ArrayBuffer, root: HTMLDivElement, 
   wrapper.style.minHeight = '100%';
   wrapper.style.margin = '0 auto';
   wrapper.style.background = '#fff';
+  wrapper.style.paddingBottom = '24px';
+  wrapper.style.boxSizing = 'border-box';
 
   for (const path of slidePaths) {
     const xml = await zip.file(path)?.async('text');
