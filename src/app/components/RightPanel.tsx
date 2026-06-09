@@ -313,25 +313,27 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
         </div>
       ) : null}
 
-      <div
-        className="grid h-16 shrink-0 border-b border-border"
-        style={{ gridTemplateColumns: `repeat(${visibleTabs.length}, minmax(0, 1fr))` }}
-      >
-        {visibleTabs.map(([value, Icon, label]) => (
-          <button
-            key={value}
-            type="button"
-            onClick={() => onStateChange({ activeTab: value })}
-            className={`flex h-full min-w-0 items-center justify-center gap-2 border-b-2 px-2 text-sm font-medium transition-colors ${
-              state.activeTab === value
-                ? 'border-blue-500 text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Icon className="h-4 w-4 shrink-0" />
-            <span className="min-w-0 truncate">{label}</span>
-          </button>
-        ))}
+      <div className="h-16 shrink-0 border-b border-border px-3 py-3">
+        <div
+          className="grid h-full gap-1 rounded-lg bg-muted p-1"
+          style={{ gridTemplateColumns: `repeat(${visibleTabs.length}, minmax(0, 1fr))` }}
+        >
+          {visibleTabs.map(([value, Icon, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => onStateChange({ activeTab: value })}
+              className={`flex h-full min-w-0 items-center justify-center gap-1.5 rounded-md px-2 text-sm font-medium transition-colors ${
+                state.activeTab === value
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:bg-background/60 hover:text-foreground'
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="min-w-0 truncate">{label}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-hidden">
