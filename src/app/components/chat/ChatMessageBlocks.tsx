@@ -595,11 +595,7 @@ export function RunBlock({
             ) : null}
           </div>
           {artifacts.length > 0 ? (
-            <ArtifactMessageBubble
-              artifacts={artifacts}
-              debugMode={debugMode}
-              onArtifactAction={onArtifactAction}
-            />
+            <ArtifactMessageBubble artifacts={artifacts} onArtifactAction={onArtifactAction} />
           ) : null}
         </div>
       </div>

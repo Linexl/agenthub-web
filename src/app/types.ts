@@ -128,7 +128,7 @@ export type ArtifactContent = {
   content: string;
 };
 
-export type RightPanelTab = 'preview' | 'diff' | 'edit' | 'files' | 'history';
+export type RightPanelTab = 'preview' | 'diff' | 'edit' | 'files' | 'history' | 'events';
 
 export type RightPanelState = {
   activeTab: RightPanelTab;

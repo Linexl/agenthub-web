@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Clock, Code2, Eye, FileText, GitCompare, RefreshCcw } from 'lucide-react';
+import { Activity, Clock, Code2, Eye, FileText, GitCompare, RefreshCcw } from 'lucide-react';
 import {
   readWorkspaceFile,
   requestWorkspaceDiff,
@@ -22,6 +22,7 @@ import type {
 } from '../types';
 import { DiffTab } from './right-panel/DiffTab';
 import { EditTab } from './right-panel/EditTab';
+import { EventsTab } from './right-panel/EventsTab';
 import { FilesTab } from './right-panel/FilesTab';
 import { HistoryTab } from './right-panel/HistoryTab';
 import { PreviewTab } from './right-panel/PreviewTab';
@@ -51,10 +52,11 @@ const baseTabs: Array<[RightPanelTab, typeof Eye, string]> = [
   ['diff', GitCompare, 'Diff'],
   ['edit', Code2, '编辑'],
   ['files', FileText, '文件'],
+  ['history', Clock, '历史'],
 ];
 
 const debugTabs: Array<[RightPanelTab, typeof Eye, string]> = [
-  ['history', Clock, '历史'],
+  ['events', Activity, '事件'],
 ];
 
 export function RightPanel({ session, settings, state, onStateChange }: RightPanelProps) {
@@ -76,7 +78,7 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
     () => settings.debugMode ? [...baseTabs, ...debugTabs] : baseTabs,
     [settings.debugMode],
   );
-  const panelWidth = visibleTabs.length * 104;
+  const panelWidth = 50 + visibleTabs.length * 100;
 
   const previewPath = state.previewFilePath || '';
   const diffPath = state.diffFilePath || '';
@@ -85,7 +87,7 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
     state.activeTab === 'preview' ? previewPath :
       state.activeTab === 'diff' ? diffPath :
         state.activeTab === 'edit' ? editPath :
-          settings.debugMode && state.activeTab === 'history' ? state.artifactHistoryFilterPath || '' : '';
+          state.activeTab === 'history' ? state.artifactHistoryFilterPath || '' : '';
 
   const loadSummary = useCallback(async () => {
     if (!conversationId) return;
@@ -287,8 +289,8 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
       style={{ width: panelWidth }}
     >
       {settings.debugMode ? (
-        <div className="shrink-0 border-b border-border px-4 py-3">
-          <div className="flex items-start justify-between gap-3">
+        <div className="flex h-16 shrink-0 flex-col justify-center border-b border-border px-4">
+          <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold">{contextTitle}</div>
               <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -307,24 +309,27 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
               <RefreshCcw className={`h-4 w-4 ${Object.values(loading).some(Boolean) ? 'animate-spin' : ''}`} />
             </button>
           </div>
-          {error ? <div className="mt-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div> : null}
+          {error ? <div className="mt-1 truncate text-xs text-red-600">{error}</div> : null}
         </div>
       ) : null}
 
-      <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border px-3">
+      <div
+        className="grid h-16 shrink-0 border-b border-border"
+        style={{ gridTemplateColumns: `repeat(${visibleTabs.length}, minmax(0, 1fr))` }}
+      >
         {visibleTabs.map(([value, Icon, label]) => (
           <button
             key={value}
             type="button"
             onClick={() => onStateChange({ activeTab: value })}
-            className={`flex h-full items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors ${
+            className={`flex h-full min-w-0 items-center justify-center gap-2 border-b-2 px-2 text-sm font-medium transition-colors ${
               state.activeTab === value
                 ? 'border-blue-500 text-foreground'
                 : 'border-transparent text-muted-foreground hover:text-foreground'
             }`}
           >
-            <Icon className="h-4 w-4" />
-            {label}
+            <Icon className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 truncate">{label}</span>
           </button>
         ))}
       </div>
@@ -375,7 +380,7 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
               activeTargetVersionId: undefined,
             })}
           />
-        ) : settings.debugMode && state.activeTab === 'history' ? (
+        ) : state.activeTab === 'history' ? (
           <HistoryTab
             versions={versions}
             loading={loading.versions}
@@ -386,6 +391,8 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
             })}
             onRollback={rollback}
           />
+        ) : settings.debugMode && state.activeTab === 'events' ? (
+          <EventsTab session={session} />
         ) : (
           <EmptyState text="请选择右侧选项卡" />
         )}
