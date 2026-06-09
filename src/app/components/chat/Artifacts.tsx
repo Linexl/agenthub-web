@@ -4,9 +4,10 @@ import {
   Code2,
   Edit3,
   Copy,
-  ExternalLink,
   FileText,
   Globe2,
+  Maximize2,
+  RefreshCcw,
   X,
 } from 'lucide-react';
 import { MarkdownMessage } from './MarkdownMessage';
@@ -97,6 +98,7 @@ function WebPreviewArtifactCard({
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -118,7 +120,7 @@ function WebPreviewArtifactCard({
     return () => {
       cancelled = true;
     };
-  }, [artifact, conversationId, onReadArtifact]);
+  }, [artifact, conversationId, onReadArtifact, reloadKey]);
 
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
@@ -131,8 +133,11 @@ function WebPreviewArtifactCard({
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <ArtifactActionButton label="预览" onClick={() => onArtifactAction(artifact, 'preview')}>
-            <ExternalLink className="h-4 w-4" />
+          <ArtifactActionButton label="刷新" onClick={() => setReloadKey((current) => current + 1)}>
+            <RefreshCcw className="h-4 w-4" />
+          </ArtifactActionButton>
+          <ArtifactActionButton label="全屏预览" onClick={() => onArtifactAction(artifact, 'preview')}>
+            <Maximize2 className="h-4 w-4" />
           </ArtifactActionButton>
         </div>
       </div>
@@ -145,7 +150,7 @@ function WebPreviewArtifactCard({
           event.preventDefault();
           onArtifactAction(artifact, 'preview');
         }}
-        className="relative block aspect-video w-full overflow-hidden bg-white text-left"
+        className="relative block max-h-[420px] min-h-64 w-full cursor-pointer overflow-auto bg-white text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ArtifactCardPreview
           artifact={artifact}
@@ -207,15 +212,15 @@ function ArtifactCardPreview({
         title={preview.artifact.title}
         srcDoc={preview.content.content}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-        className="h-full w-full pointer-events-none border-0 bg-white"
+        className="h-[720px] min-h-[420px] w-full pointer-events-none border-0 bg-white"
       />
     );
   }
 
   if (preview?.renderType === 'markdown') {
     return (
-      <div className="h-full overflow-hidden bg-white">
-        <div className="origin-top-left scale-[0.86] px-3 py-2 [width:116%]">
+      <div className="min-h-64 bg-white">
+        <div className="px-3 py-2">
           <MarkdownMessage content={preview.content.content} />
         </div>
       </div>
@@ -341,7 +346,7 @@ function ArtifactPrimaryButton({
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-sm transition-all hover:-translate-y-px hover:bg-primary/90 hover:shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:translate-y-0 active:shadow-sm"
     >
       {children}
       {label}
