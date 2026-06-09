@@ -5,10 +5,8 @@ import {
   Copy,
   ExternalLink,
   FileText,
-  GitCompare,
   Globe2,
-  History,
-  Maximize2,
+  MonitorUp,
   RefreshCcw,
   X,
 } from 'lucide-react';
@@ -57,20 +55,24 @@ const artifactTypeMeta: Record<ParsedArtifactType, {
 
 export function ArtifactMessageBubble({
   artifacts,
+  showCodeArtifacts,
   onArtifactAction,
 }: {
   artifacts: ParsedArtifact[];
+  showCodeArtifacts: boolean;
   onArtifactAction: (artifact: ParsedArtifact, action: ArtifactAction) => void;
 }) {
+  const webArtifacts = artifacts.filter((artifact) => artifact.type === 'html');
+  const codeArtifacts = artifacts.filter((artifact) => artifact.type !== 'html');
+
   return (
     <div className="space-y-3">
-      {artifacts.map((artifact) =>
-        artifact.type === 'html' ? (
-          <WebPreviewArtifactCard key={artifact.id} artifact={artifact} onArtifactAction={onArtifactAction} />
-        ) : (
-          <CodeDiffArtifactCard key={artifact.id} artifact={artifact} onArtifactAction={onArtifactAction} />
-        ),
-      )}
+      {webArtifacts.map((artifact) => (
+        <WebPreviewArtifactCard key={artifact.id} artifact={artifact} onArtifactAction={onArtifactAction} />
+      ))}
+      {showCodeArtifacts && codeArtifacts.length > 0 ? (
+        <CodeDiffArtifactCard artifacts={codeArtifacts} onArtifactAction={onArtifactAction} />
+      ) : null}
     </div>
   );
 }
@@ -144,23 +146,25 @@ function WebPreviewArtifactCard({
 }
 
 function CodeDiffArtifactCard({
-  artifact,
+  artifacts,
   onArtifactAction,
 }: {
-  artifact: ParsedArtifact;
+  artifacts: ParsedArtifact[];
   onArtifactAction: (artifact: ParsedArtifact, action: ArtifactAction) => void;
 }) {
-  const meta = artifactTypeMeta[artifact.type];
-  const Icon = meta.icon;
-  const diffLines = createPreviewDiffLines(artifact);
-  const stats = createPreviewStats(artifact.path);
+  const primaryArtifact = artifacts[0];
+  const diffLines = createPreviewDiffLines(primaryArtifact);
+  const stats = createPreviewStats(artifacts);
+  const summaryText = formatChangeSummary(artifacts);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+    <div className="w-full overflow-hidden rounded-xl border border-border bg-card shadow-sm">
       <div className="flex min-h-11 items-center justify-between gap-3 border-b border-border bg-muted/70 px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 truncate text-sm font-medium text-foreground">{artifact.path}</span>
+          <Code2 className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate text-sm font-medium text-foreground">
+            {artifacts.length === 1 ? primaryArtifact.path : 'Workspace changes'}
+          </span>
           <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
             +{stats.additions}
           </span>
@@ -169,17 +173,20 @@ function CodeDiffArtifactCard({
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <ArtifactActionButton label="复制路径" onClick={() => void copyArtifactPath(artifact.path)}>
+          <ArtifactActionButton label="复制路径" onClick={() => void copyArtifactPath(artifacts.map((artifact) => artifact.path).join('\n'))}>
             <Copy className="h-4 w-4" />
           </ArtifactActionButton>
-          <ArtifactActionButton label="编辑" onClick={() => onArtifactAction(artifact, 'edit')}>
+          <ArtifactActionButton label="编辑" onClick={() => onArtifactAction(primaryArtifact, 'edit')}>
             <Code2 className="h-4 w-4" />
+          </ArtifactActionButton>
+          <ArtifactActionButton label="预览" onClick={() => onArtifactAction(primaryArtifact, 'preview')}>
+            <MonitorUp className="h-4 w-4" />
           </ArtifactActionButton>
         </div>
       </div>
       <button
         type="button"
-        onClick={() => onArtifactAction(artifact, 'diff')}
+        onClick={() => onArtifactAction(primaryArtifact, 'diff')}
         className="block w-full bg-[#0d1117] text-left font-mono text-xs"
       >
         <div className="flex">
@@ -199,24 +206,15 @@ function CodeDiffArtifactCard({
       </button>
       <div className="flex items-center justify-between gap-3 border-t border-border bg-muted/60 px-4 py-2.5">
         <span className="min-w-0 truncate text-xs text-muted-foreground">
-          {artifact.type === 'markdown' ? '文档产物已生成' : '代码产物已生成'}
+          {summaryText}
         </span>
-        <div className="flex shrink-0 items-center gap-1">
-          {artifact.type === 'markdown' ? (
-            <ArtifactActionButton label="预览" onClick={() => onArtifactAction(artifact, 'preview')}>
-              <Maximize2 className="h-3.5 w-3.5" />
-            </ArtifactActionButton>
-          ) : null}
-          <ArtifactActionButton label="Diff" onClick={() => onArtifactAction(artifact, 'diff')}>
-            <GitCompare className="h-3.5 w-3.5" />
-          </ArtifactActionButton>
-          <ArtifactActionButton label="编辑" onClick={() => onArtifactAction(artifact, 'edit')}>
-            <Code2 className="h-3.5 w-3.5" />
-          </ArtifactActionButton>
-          <ArtifactActionButton label="历史" onClick={() => onArtifactAction(artifact, 'history')}>
-            <History className="h-3.5 w-3.5" />
-          </ArtifactActionButton>
-        </div>
+        <button
+          type="button"
+          onClick={() => onArtifactAction(primaryArtifact, 'diff')}
+          className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-blue-600 transition-colors hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          View diff →
+        </button>
       </div>
     </div>
   );
@@ -448,8 +446,10 @@ function titleFromArtifactPath(path: string) {
   return filename.replace(/\.(html?|md|markdown|tsx?|jsx?|css|scss|sass|less|json|mjs|cjs|vue|svelte|py|rs|go|java|kt|swift|php|rb|cs|cpp|c|h|sql|yaml|yml|toml|xml)$/i, '');
 }
 
-function createPreviewStats(path: string) {
-  const seed = Array.from(path).reduce((sum, character) => sum + character.charCodeAt(0), 0);
+function createPreviewStats(artifacts: ParsedArtifact[]) {
+  const seed = artifacts
+    .flatMap((artifact) => Array.from(artifact.path))
+    .reduce((sum, character) => sum + character.charCodeAt(0), 0);
   return {
     additions: 18 + (seed % 84),
     deletions: 2 + (seed % 19),
@@ -497,6 +497,12 @@ function previewDiffLineClass(kind: 'context' | 'added' | 'removed') {
   if (kind === 'added') return 'bg-emerald-900/30 text-emerald-300';
   if (kind === 'removed') return 'bg-red-900/30 text-red-300';
   return 'text-slate-400';
+}
+
+function formatChangeSummary(artifacts: ParsedArtifact[]) {
+  const count = artifacts.length;
+  const fileWord = count === 1 ? 'file' : 'files';
+  return `${count} ${fileWord} added`;
 }
 
 async function copyArtifactPath(path: string) {

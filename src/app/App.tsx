@@ -942,7 +942,7 @@ export default function App() {
     if (action === 'diff') {
       setRightPanelState({
         activeTab: 'diff',
-        diffFilePath: artifact.path,
+        diffFilePath: undefined,
         activeBaseVersionId: undefined,
         activeTargetVersionId: undefined,
       });

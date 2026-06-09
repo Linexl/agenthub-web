@@ -443,6 +443,7 @@ export function RunBlock({
   onRegenerate,
   onToggleContextPin,
   messageLabel,
+  allAgentsStopped,
 }: {
   run: AgentRunView;
   backendPrompt?: BackendPromptDebug;
@@ -458,6 +459,7 @@ export function RunBlock({
   onRegenerate?: () => void;
   onToggleContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
   messageLabel?: string;
+  allAgentsStopped: boolean;
 }) {
   const hasThought = showThoughtProcess && Boolean(run.thoughtContent.trim());
   const hasContent = Boolean(run.content.trim());
@@ -528,7 +530,7 @@ export function RunBlock({
         />
       </button>
       {agentInfoOpen && !isOrchestratorRun ? <AgentInfoCard identity={identity} /> : null}
-      <div className="min-w-0 w-fit max-w-full">
+      <div className="min-w-0 max-w-full">
         <div className="mb-2 flex items-baseline gap-2">
           <span className="text-sm font-medium leading-none">{identity.name}</span>
           <span className="text-xs leading-none text-muted-foreground">
@@ -543,12 +545,13 @@ export function RunBlock({
         </div>
         {debugMode && promptSnapshot ? <RunPromptDebugBlock snapshot={promptSnapshot} /> : null}
         <div className="space-y-2">
-          <div className="group/message relative pb-8">
-            <div
-              className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card"
-              data-quotable-message="true"
-              data-quote-source={messageLabel || identity.name}
-            >
+          <div className="w-fit max-w-full">
+            <div className="group/message relative pb-8">
+              <div
+                className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card"
+                data-quotable-message="true"
+                data-quote-source={messageLabel || identity.name}
+              >
             {hasThought ? (
               <div className="border-b border-indigo-100 bg-indigo-50/70 text-indigo-950">
                 <button
@@ -583,19 +586,24 @@ export function RunBlock({
                 ))}
               </div>
             ) : null}
+              </div>
+              {run.status !== 'running' ? (
+                <MessageActions
+                  copyText={displayContent || run.content || run.thoughtContent}
+                  pinned={Boolean(run.pinnedContextAt)}
+                  canRegenerate
+                  onRegenerate={onRegenerate}
+                  onToggleContextPin={() => onToggleContextPin({ conversationId, turnId, runId: run.runId })}
+                />
+              ) : null}
             </div>
-            {run.status !== 'running' ? (
-              <MessageActions
-                copyText={displayContent || run.content || run.thoughtContent}
-                pinned={Boolean(run.pinnedContextAt)}
-                canRegenerate
-                onRegenerate={onRegenerate}
-                onToggleContextPin={() => onToggleContextPin({ conversationId, turnId, runId: run.runId })}
-              />
-            ) : null}
           </div>
           {artifacts.length > 0 ? (
-            <ArtifactMessageBubble artifacts={artifacts} onArtifactAction={onArtifactAction} />
+            <ArtifactMessageBubble
+              artifacts={artifacts}
+              showCodeArtifacts={allAgentsStopped}
+              onArtifactAction={onArtifactAction}
+            />
           ) : null}
         </div>
       </div>
