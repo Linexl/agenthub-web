@@ -1,6 +1,6 @@
 # AgentHub Web
 
-AgentHub Web 是 AgentHub 的本地前端工作台。它提供会话列表、聊天输入、多 Agent 群聊、自定义 Agent、附件上传、权限审批提示、工作区文件列表和 HTML/Markdown 产物预览。
+AgentHub Web 是 AgentHub 的本地前端工作台。它提供会话列表、聊天输入、多 Agent 群聊、自定义 Agent、附件上传、权限审批提示、工作区文件树、Diff、在线编辑、版本历史，以及 HTML/Markdown/PPTX/本地部署产物预览。
 
 前端只运行在浏览器中，通过 HTTP API + SSE 连接 `agenthub-acpx-proxy`；会话工作区、附件保存、`acpx` session 和文件读取都由代理仓库负责，前端不会直接访问本地文件系统。
 
@@ -58,11 +58,11 @@ npm.cmd run build
 | 路径 | 说明 |
 | --- | --- |
 | `src/app/App.tsx` | 应用状态容器，负责会话、设置、HTTP/SSE、群聊调度和事件归并 |
-| `src/app/api.ts` | API 地址规范化、JSON 请求、SSE 打开和 token query 追加 |
+| `src/app/api.ts` | API 地址规范化、JSON 请求、SSE 打开、工作区 API 封装和 token query 追加 |
 | `src/app/config.ts` | 读取 `config/defaults.json`，归一化基础 Agent 和默认设置 |
 | `src/app/agenthub.ts` | Agent 身份解析、Prompt 组装、Orchestrator 解析、事件文本抽取 |
 | `src/app/storage.ts` | localStorage 持久化和旧数据兼容 |
-| `src/app/components/` | 页面与聊天、Agent、设置、右侧面板组件 |
+| `src/app/components/` | 页面与聊天、Agent、设置、右侧工作区面板组件 |
 | `src/app/components/ui/` | UI 基础组件 |
 | `prompts/` | 平台 Prompt 与每轮 Prompt 模板 |
 | `config/defaults.json` | 内置基础 Agent、默认连接地址、Orchestrator 默认设置 |
@@ -77,6 +77,7 @@ npm.cmd run build
 - `agenthub.settings.v2`
 - `agenthub.sessions.v2`
 - `agenthub.customAgents.v1`
+- `agenthub.chatUiState.v1`
 - `agenthub.authToken`
 
 因此，`config/defaults.json` 是首次加载或 localStorage 不存在时的默认值；用户在设置页修改后，以 localStorage 中的数据为准。
