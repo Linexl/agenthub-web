@@ -1,0 +1,89 @@
+import type { WorkspaceDiffFile, WorkspaceDiffResponse } from '../../types';
+
+export function DiffTab({
+  diff,
+  loading,
+  activeFilePath,
+}: {
+  diff: WorkspaceDiffResponse | null;
+  loading: boolean;
+  activeFilePath?: string;
+}) {
+  if (loading) return <Empty text="正在加载 Diff..." />;
+  if (!diff) return <Empty text="暂无 Diff 数据" />;
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="shrink-0 border-b border-border px-4 py-3">
+        <div className="text-sm font-semibold">变更摘要</div>
+        <div className="mt-1 text-xs text-muted-foreground">
+          {diff.summary.filesChanged} 个文件，+{diff.summary.additions} -{diff.summary.deletions}
+          {activeFilePath ? ` · ${activeFilePath}` : ''}
+        </div>
+      </div>
+      <div className="grid min-h-0 flex-1 grid-cols-[180px_minmax(0,1fr)]">
+        <div className="min-h-0 overflow-auto border-r border-border p-2">
+          {diff.files.length === 0 ? (
+            <div className="px-2 py-3 text-xs text-muted-foreground">没有文件变更。</div>
+          ) : (
+            diff.files.map((file) => (
+              <div key={file.path} className="rounded-md px-2 py-1.5">
+                <div className="truncate text-xs font-medium" title={file.path}>{file.path}</div>
+                <div className="mt-0.5 text-[11px] text-muted-foreground">
+                  <span className="text-emerald-600">+{file.additions}</span>
+                  <span> </span>
+                  <span className="text-red-600">-{file.deletions}</span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+        <div className="min-h-0 overflow-auto bg-[#0d1117]">
+          {diff.files.length === 0 ? (
+            <Empty text="没有可显示的 Diff" dark />
+          ) : (
+            diff.files.map((file) => <DiffFileBlock key={file.path} file={file} />)
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DiffFileBlock({ file }: { file: WorkspaceDiffFile }) {
+  if (file.binary) {
+    return (
+      <div className="border-b border-slate-800 px-4 py-3 text-xs text-slate-300">
+        <div className="font-medium text-slate-100">{file.path}</div>
+        <div className="mt-1">二进制文件已变更。</div>
+      </div>
+    );
+  }
+
+  return (
+    <pre className="border-b border-slate-800 px-4 py-3 text-xs leading-relaxed text-slate-200">
+      {file.diff.split(/\r?\n/).map((line, index) => (
+        <span key={index} className={lineClass(line)}>
+          {line || ' '}
+          {'\n'}
+        </span>
+      ))}
+    </pre>
+  );
+}
+
+function lineClass(line: string) {
+  if (line.startsWith('+++') || line.startsWith('---')) return 'text-slate-400';
+  if (line.startsWith('+')) return 'text-emerald-300';
+  if (line.startsWith('-')) return 'text-red-300';
+  if (line.startsWith('@@')) return 'text-sky-300';
+  return 'text-slate-300';
+}
+
+function Empty({ text, dark }: { text: string; dark?: boolean }) {
+  return (
+    <div className={`flex h-full items-center justify-center p-6 text-sm ${dark ? 'text-slate-400' : 'text-muted-foreground'}`}>
+      {text}
+    </div>
+  );
+}

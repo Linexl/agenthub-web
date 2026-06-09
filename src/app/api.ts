@@ -1,4 +1,13 @@
-import type { SettingsState } from './types';
+import type {
+  SettingsState,
+  WorkspaceDiffResponse,
+  WorkspaceFileContentResponse,
+  WorkspaceFileSaveResponse,
+  WorkspaceRollbackResponse,
+  WorkspaceSummaryResponse,
+  WorkspaceTreeResponse,
+  WorkspaceVersionsResponse,
+} from './types';
 
 export function apiBaseUrl(settings: SettingsState) {
   return normalizeApiBaseUrl(settings.apiBaseUrl);
@@ -35,6 +44,55 @@ export function openTurnEventSource(settings: SettingsState, conversationId: str
   return new EventSource(apiUrl(settings, path));
 }
 
+export function requestWorkspaceSummary(settings: SettingsState, conversationId: string) {
+  return requestJson<WorkspaceSummaryResponse>(settings, `/api/conversations/${encodeURIComponent(conversationId)}/workspace/summary`);
+}
+
+export function requestWorkspaceTree(
+  settings: SettingsState,
+  conversationId: string,
+  params: { compareTo?: 'previous' | 'current'; baseVersionId?: string; targetVersionId?: string } = {},
+) {
+  return requestJson<WorkspaceTreeResponse>(settings, workspaceUrl(conversationId, 'tree', params));
+}
+
+export function readWorkspaceFile(settings: SettingsState, conversationId: string, path: string) {
+  return requestJson<WorkspaceFileContentResponse>(
+    settings,
+    workspaceUrl(conversationId, 'file', { path }),
+  );
+}
+
+export function saveWorkspaceFile(
+  settings: SettingsState,
+  conversationId: string,
+  input: { path: string; content: string; message?: string; baseVersionId?: string; baseUpdatedAt?: string },
+) {
+  return requestJson<WorkspaceFileSaveResponse>(settings, `/api/conversations/${encodeURIComponent(conversationId)}/workspace/file`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
+export function requestWorkspaceDiff(
+  settings: SettingsState,
+  conversationId: string,
+  params: { path?: string; baseVersionId?: string; targetVersionId?: string } = {},
+) {
+  return requestJson<WorkspaceDiffResponse>(settings, workspaceUrl(conversationId, 'diff', params));
+}
+
+export function requestWorkspaceVersions(settings: SettingsState, conversationId: string, path?: string) {
+  return requestJson<WorkspaceVersionsResponse>(settings, workspaceUrl(conversationId, 'versions', { path }));
+}
+
+export function rollbackWorkspaceVersion(settings: SettingsState, conversationId: string, versionId: string) {
+  return requestJson<WorkspaceRollbackResponse>(settings, `/api/conversations/${encodeURIComponent(conversationId)}/workspace/rollback`, {
+    method: 'POST',
+    body: JSON.stringify({ versionId, createProtectionVersion: true }),
+  });
+}
+
 function withAuthToken(url: string) {
   const token = authToken();
   if (!token) return url;
@@ -43,6 +101,15 @@ function withAuthToken(url: string) {
     parsed.searchParams.set('token', token);
   }
   return parsed.toString();
+}
+
+function workspaceUrl(conversationId: string, endpoint: string, params: Record<string, string | undefined>) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value) query.set(key, value);
+  }
+  const suffix = query.toString() ? `?${query.toString()}` : '';
+  return `/api/conversations/${encodeURIComponent(conversationId)}/workspace/${endpoint}${suffix}`;
 }
 
 function authToken() {

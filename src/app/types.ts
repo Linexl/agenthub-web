@@ -128,6 +128,133 @@ export type ArtifactContent = {
   content: string;
 };
 
+export type RightPanelTab = 'preview' | 'diff' | 'edit' | 'files' | 'history';
+
+export type RightPanelState = {
+  activeTab: RightPanelTab;
+  activeArtifactPath?: string;
+  activeFilePath?: string;
+  activeBaseVersionId?: string;
+  activeTargetVersionId?: string;
+  artifactHistoryFilterPath?: string;
+};
+
+export type WorkspaceChangeSummary = {
+  filesAdded: number;
+  filesModified: number;
+  filesDeleted: number;
+  filesChanged: number;
+  additions: number;
+  deletions: number;
+};
+
+export type WorkspaceNodeChange = {
+  status: 'added' | 'modified' | 'deleted' | 'renamed' | 'unchanged';
+  additions: number;
+  deletions: number;
+};
+
+export type WorkspaceTreeNode = {
+  path: string;
+  name: string;
+  type: 'file' | 'directory';
+  size?: number;
+  updatedAt?: string;
+  editable?: boolean;
+  previewable?: boolean;
+  deleted?: boolean;
+  change?: WorkspaceNodeChange;
+  children?: WorkspaceTreeNode[];
+};
+
+export type WorkspaceVersion = {
+  id: string;
+  label: string;
+  kind: 'agent' | 'manual' | 'rollback' | 'system';
+  title: string;
+  description?: string;
+  createdAt: string;
+  relatedPaths?: string[];
+  summary: WorkspaceChangeSummary;
+};
+
+export type WorkspaceDiffFile = {
+  path: string;
+  status: 'added' | 'modified' | 'deleted' | 'renamed';
+  additions: number;
+  deletions: number;
+  binary?: boolean;
+  truncated?: boolean;
+  diff: string;
+};
+
+export type WorkspaceFileContent = ArtifactContent & {
+  editable: boolean;
+  binary: boolean;
+  versionId?: string;
+};
+
+export type WorkspaceSummaryResponse = ProxyEvent & {
+  type: 'workspace.summary';
+  currentVersionId?: string;
+  currentVersionLabel?: string;
+  previousVersionId?: string;
+  previousVersionLabel?: string;
+  clean: boolean;
+  hasUncommittedChanges: boolean;
+  summary: WorkspaceChangeSummary;
+  updatedAt: string;
+};
+
+export type WorkspaceTreeResponse = ProxyEvent & {
+  type: 'workspace.tree';
+  baseVersionId?: string;
+  targetVersionId?: string;
+  summary: WorkspaceChangeSummary;
+  tree: WorkspaceTreeNode[];
+  updatedAt: string;
+};
+
+export type WorkspaceFileContentResponse = ProxyEvent & {
+  type: 'workspace.file.content';
+  file: WorkspaceFileContent;
+};
+
+export type WorkspaceFileSaveResponse = ProxyEvent & {
+  type: 'workspace.file.saved';
+  path: string;
+  version?: WorkspaceVersion;
+  changed: boolean;
+  summary: WorkspaceChangeSummary;
+  updatedAt: string;
+};
+
+export type WorkspaceDiffResponse = ProxyEvent & {
+  type: 'workspace.diff';
+  baseVersionId?: string;
+  targetVersionId?: string;
+  path?: string;
+  summary: WorkspaceChangeSummary;
+  files: WorkspaceDiffFile[];
+  updatedAt: string;
+};
+
+export type WorkspaceVersionsResponse = ProxyEvent & {
+  type: 'workspace.versions';
+  currentVersionId?: string;
+  versions: WorkspaceVersion[];
+};
+
+export type WorkspaceRollbackResponse = ProxyEvent & {
+  type: 'workspace.rollback';
+  restoredFrom: WorkspaceVersion;
+  protectionVersion?: WorkspaceVersion;
+  version: WorkspaceVersion;
+  summary: WorkspaceChangeSummary;
+};
+
+export type ArtifactAction = 'preview' | 'diff' | 'edit' | 'history';
+
 export type ChatAttachment = {
   id: string;
   name: string;

@@ -1,86 +1,275 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Clock, Code2, Eye, FileText, GitCompare, RefreshCcw } from 'lucide-react';
 import {
-  CheckCircle2,
-  Circle,
-  Clock,
-  Code,
-  Download,
-  ExternalLink,
-  Eye,
-  File,
-  FileText,
-  GitCompare,
-  History,
-  Play,
-  Terminal,
-} from 'lucide-react';
-import { eventText, extractArtifacts } from '../agenthub';
-import type { ChatSession, ProxyEvent } from '../types';
+  readWorkspaceFile,
+  requestWorkspaceDiff,
+  requestWorkspaceSummary,
+  requestWorkspaceTree,
+  requestWorkspaceVersions,
+  rollbackWorkspaceVersion,
+  saveWorkspaceFile,
+} from '../api';
+import type {
+  ChatSession,
+  RightPanelState,
+  RightPanelTab,
+  SettingsState,
+  WorkspaceDiffResponse,
+  WorkspaceFileContent,
+  WorkspaceSummaryResponse,
+  WorkspaceTreeResponse,
+  WorkspaceVersionsResponse,
+} from '../types';
+import { DiffTab } from './right-panel/DiffTab';
+import { EditTab } from './right-panel/EditTab';
+import { FilesTab } from './right-panel/FilesTab';
+import { HistoryTab } from './right-panel/HistoryTab';
+import { PreviewTab } from './right-panel/PreviewTab';
 
 type RightPanelProps = {
   session?: ChatSession;
-  debugMode: boolean;
+  settings: SettingsState;
+  state: RightPanelState;
+  onStateChange: (patch: Partial<RightPanelState>) => void;
 };
 
-type Tab = 'preview' | 'code' | 'files' | 'diff' | 'events' | 'history';
+type EditorState = {
+  path?: string;
+  content: string;
+  originalContent: string;
+  loadedVersionId?: string;
+  loadedUpdatedAt?: string;
+  dirty: boolean;
+  saving: boolean;
+  loading: boolean;
+  error?: string;
+  file?: WorkspaceFileContent;
+};
 
-function collectEvents(session?: ChatSession): ProxyEvent[] {
-  return session?.turns.flatMap((turn) => turn.runs.flatMap((run) => run.events)) || [];
-}
+const tabs: Array<[RightPanelTab, typeof Eye, string]> = [
+  ['preview', Eye, '预览'],
+  ['diff', GitCompare, 'Diff'],
+  ['edit', Code2, '编辑'],
+  ['files', FileText, '文件'],
+  ['history', Clock, '历史'],
+];
 
-function extractText(event: ProxyEvent) {
-  return eventText(event) || JSON.stringify(event.payload || event, null, 2);
-}
+export function RightPanel({ session, settings, state, onStateChange }: RightPanelProps) {
+  const conversationId = session?.id && !session.id.startsWith('pending_') ? session.id : '';
+  const [summary, setSummary] = useState<WorkspaceSummaryResponse | null>(null);
+  const [tree, setTree] = useState<WorkspaceTreeResponse | null>(null);
+  const [diff, setDiff] = useState<WorkspaceDiffResponse | null>(null);
+  const [versions, setVersions] = useState<WorkspaceVersionsResponse | null>(null);
+  const [loading, setLoading] = useState({ summary: false, tree: false, diff: false, versions: false });
+  const [error, setError] = useState('');
+  const [editor, setEditor] = useState<EditorState>({
+    content: '',
+    originalContent: '',
+    dirty: false,
+    saving: false,
+    loading: false,
+  });
 
-function formatBytes(size: number) {
-  if (!Number.isFinite(size) || size <= 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB'];
-  let value = size;
-  let unitIndex = 0;
-  while (value >= 1024 && unitIndex < units.length - 1) {
-    value /= 1024;
-    unitIndex += 1;
-  }
-  return `${value >= 10 || unitIndex === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`;
-}
+  const activePath = state.activeArtifactPath || state.activeFilePath || '';
 
-export function RightPanel({ session, debugMode }: RightPanelProps) {
-  const [tab, setTab] = useState<Tab>('preview');
-  const events = useMemo(() => collectEvents(session), [session]);
-  const artifacts = useMemo(() => extractArtifacts(events), [events]);
-  const tabs = [
-    ['preview', Eye, '预览'],
-    ['code', Code, '代码'],
-    ['files', FileText, '文件'],
-    ['diff', GitCompare, '变更'],
-    ...(debugMode ? ([['events', Code, '事件']] as const) : []),
-    ['history', Clock, '历史'],
-  ] as const;
+  const loadSummary = useCallback(async () => {
+    if (!conversationId) return;
+    setLoading((current) => ({ ...current, summary: true }));
+    try {
+      setSummary(await requestWorkspaceSummary(settings, conversationId));
+      setError('');
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : String(loadError));
+    } finally {
+      setLoading((current) => ({ ...current, summary: false }));
+    }
+  }, [conversationId, settings]);
+
+  const loadTree = useCallback(async () => {
+    if (!conversationId) return;
+    setLoading((current) => ({ ...current, tree: true }));
+    try {
+      setTree(await requestWorkspaceTree(settings, conversationId));
+      setError('');
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : String(loadError));
+    } finally {
+      setLoading((current) => ({ ...current, tree: false }));
+    }
+  }, [conversationId, settings]);
+
+  const loadDiff = useCallback(async () => {
+    if (!conversationId) return;
+    setLoading((current) => ({ ...current, diff: true }));
+    try {
+      setDiff(await requestWorkspaceDiff(settings, conversationId, {
+        path: state.activeFilePath,
+        baseVersionId: state.activeBaseVersionId,
+        targetVersionId: state.activeTargetVersionId,
+      }));
+      setError('');
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : String(loadError));
+    } finally {
+      setLoading((current) => ({ ...current, diff: false }));
+    }
+  }, [conversationId, settings, state.activeBaseVersionId, state.activeFilePath, state.activeTargetVersionId]);
+
+  const loadVersions = useCallback(async () => {
+    if (!conversationId) return;
+    setLoading((current) => ({ ...current, versions: true }));
+    try {
+      setVersions(await requestWorkspaceVersions(settings, conversationId, state.artifactHistoryFilterPath));
+      setError('');
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : String(loadError));
+    } finally {
+      setLoading((current) => ({ ...current, versions: false }));
+    }
+  }, [conversationId, settings, state.artifactHistoryFilterPath]);
+
+  const refreshWorkspace = useCallback(async () => {
+    await Promise.all([loadSummary(), loadTree(), loadDiff(), loadVersions()]);
+  }, [loadDiff, loadSummary, loadTree, loadVersions]);
 
   useEffect(() => {
-    if (!debugMode && tab === 'events') {
-      setTab('preview');
+    if (!conversationId) return;
+    void refreshWorkspace();
+  }, [conversationId, refreshWorkspace]);
+
+  useEffect(() => {
+    if (!conversationId || !session?.filesUpdatedAt) return;
+    void refreshWorkspace();
+  }, [conversationId, refreshWorkspace, session?.filesUpdatedAt]);
+
+  useEffect(() => {
+    if (state.activeTab === 'diff') void loadDiff();
+  }, [loadDiff, state.activeTab]);
+
+  useEffect(() => {
+    if (state.activeTab === 'history') void loadVersions();
+  }, [loadVersions, state.activeTab]);
+
+  useEffect(() => {
+    if (!conversationId || !state.activeFilePath) return;
+    if (editor.path === state.activeFilePath && editor.file) return;
+    setEditor((current) => ({
+      ...current,
+      path: state.activeFilePath,
+      content: '',
+      originalContent: '',
+      dirty: false,
+      loading: true,
+      error: undefined,
+      file: undefined,
+    }));
+    readWorkspaceFile(settings, conversationId, state.activeFilePath)
+      .then((response) => {
+        setEditor({
+          path: response.file.path,
+          content: response.file.content,
+          originalContent: response.file.content,
+          loadedVersionId: response.file.versionId,
+          loadedUpdatedAt: response.file.updatedAt,
+          dirty: false,
+          saving: false,
+          loading: false,
+          file: response.file,
+        });
+      })
+      .catch((loadError) => {
+        setEditor((current) => ({
+          ...current,
+          loading: false,
+          error: loadError instanceof Error ? loadError.message : String(loadError),
+        }));
+      });
+  }, [conversationId, editor.file, editor.path, settings, state.activeFilePath]);
+
+  const contextTitle = activePath || '当前工作区';
+  const hasSession = Boolean(conversationId);
+
+  async function saveEditor() {
+    if (!conversationId || !editor.path || !editor.dirty || editor.saving) return;
+    setEditor((current) => ({ ...current, saving: true, error: undefined }));
+    try {
+      const response = await saveWorkspaceFile(settings, conversationId, {
+        path: editor.path,
+        content: editor.content,
+        message: `更新 ${editor.path}`,
+        baseVersionId: editor.loadedVersionId,
+        baseUpdatedAt: editor.loadedUpdatedAt,
+      });
+      setEditor((current) => ({
+        ...current,
+        originalContent: current.content,
+        dirty: false,
+        saving: false,
+        loadedVersionId: response.version?.id || current.loadedVersionId,
+        loadedUpdatedAt: response.updatedAt,
+      }));
+      await refreshWorkspace();
+    } catch (saveError) {
+      setEditor((current) => ({
+        ...current,
+        saving: false,
+        error: saveError instanceof Error ? saveError.message : String(saveError),
+      }));
     }
-  }, [debugMode, tab]);
+  }
+
+  async function rollback(versionId: string) {
+    if (!conversationId) return;
+    const ok = window.confirm('将恢复工作区到该历史版本，并生成一个新的版本记录。');
+    if (!ok) return;
+    try {
+      await rollbackWorkspaceVersion(settings, conversationId, versionId);
+      setEditor((current) => ({ ...current, file: undefined, dirty: false }));
+      await refreshWorkspace();
+    } catch (rollbackError) {
+      setError(rollbackError instanceof Error ? rollbackError.message : String(rollbackError));
+    }
+  }
+
+  const summaryText = useMemo(() => {
+    const data = summary?.summary;
+    if (!data) return '暂无变更摘要';
+    return `${data.filesChanged} 个文件，+${data.additions} -${data.deletions}`;
+  }, [summary]);
 
   return (
-    <aside className="flex h-screen w-[460px] shrink-0 flex-col border-l border-border bg-card">
-      {debugMode ? (
-        <div className="shrink-0 border-b border-border p-4">
-          <div className="mb-1 text-xs font-medium uppercase text-muted-foreground">工作区</div>
-          <div className="break-all rounded-lg border border-border bg-background px-3 py-2 text-xs">
-            {session?.workspacePath || '未选择工作区'}
+    <aside className="flex h-screen w-[520px] shrink-0 flex-col border-l border-border bg-card">
+      <div className="shrink-0 border-b border-border px-4 py-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold">{contextTitle}</div>
+            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              <span>当前版本：{summary?.currentVersionLabel || '未初始化'}</span>
+              <span>{summaryText}</span>
+              {summary?.hasUncommittedChanges ? <span className="text-amber-600">存在未记录变更</span> : null}
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => void refreshWorkspace()}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            title="刷新工作区"
+            aria-label="刷新工作区"
+          >
+            <RefreshCcw className={`h-4 w-4 ${Object.values(loading).some(Boolean) ? 'animate-spin' : ''}`} />
+          </button>
         </div>
-      ) : null}
+        {error ? <div className="mt-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div> : null}
+      </div>
 
-      <div className="flex h-16 shrink-0 items-center gap-1 border-b border-border px-4">
+      <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border px-3">
         {tabs.map(([value, Icon, label]) => (
           <button
             key={value}
-            onClick={() => setTab(value as Tab)}
+            type="button"
+            onClick={() => onStateChange({ activeTab: value })}
             className={`flex h-full items-center gap-2 border-b-2 px-3 text-sm font-medium transition-colors ${
-              tab === value
+              state.activeTab === value
                 ? 'border-blue-500 text-foreground'
                 : 'border-transparent text-muted-foreground hover:text-foreground'
             }`}
@@ -91,225 +280,70 @@ export function RightPanel({ session, debugMode }: RightPanelProps) {
         ))}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto p-4">
-        {tab === 'preview' && (
-          <div className="space-y-4">
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-sm font-semibold">Live Preview</h3>
-                <div className="flex items-center gap-1">
-                  <button type="button" className="rounded p-1.5 transition-colors hover:bg-accent">
-                    <Play className="h-4 w-4" />
-                  </button>
-                  <button type="button" className="rounded p-1.5 transition-colors hover:bg-accent">
-                    <Download className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs">
-                <Circle className="h-2 w-2 fill-green-500 text-green-500" />
-                <span className="truncate text-muted-foreground">
-                  {artifacts.urls[0] || session?.workspacePath || 'waiting for preview link'}
-                </span>
-              </div>
-            </div>
-
-            <div className="overflow-hidden rounded-lg border border-border bg-white">
-              <div className="aspect-[9/16] overflow-auto">
-                <div className="min-h-full bg-gradient-to-br from-slate-50 to-slate-100">
-                  <div className="bg-gradient-to-r from-blue-500 to-purple-600 p-8 text-center text-white">
-                    <h1 className="mb-2 text-2xl font-bold">AgentHub Workspace</h1>
-                    <p className="mb-4 text-sm opacity-90">
-                      {session?.title || 'Create a session to start'}
-                    </p>
-                    {artifacts.urls[0] ? (
-                      <a
-                        href={artifacts.urls[0]}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-medium text-blue-600"
-                      >
-                        Open Preview
-                        <ExternalLink className="h-4 w-4" />
-                      </a>
-                    ) : (
-                      <button className="rounded-lg bg-white px-4 py-2 text-sm font-medium text-blue-600">
-                        Waiting
-                      </button>
-                    )}
-                  </div>
-                  <div className="space-y-4 p-6">
-                    <div className="grid grid-cols-2 gap-3">
-                      {[0, 1, 2, 3].map((item) => (
-                        <div key={item} className="rounded-lg border border-gray-200 bg-white p-3">
-                          <div className="mb-2 aspect-square rounded-lg bg-gradient-to-br from-blue-100 to-purple-100" />
-                          <div className="mb-1 h-3 w-3/4 rounded bg-gray-200" />
-                          <div className="h-2 w-1/2 rounded bg-gray-100" />
-                        </div>
-                      ))}
-                    </div>
-                    <div className="rounded-lg border border-gray-200 bg-white p-4">
-                      <div className="mb-2 h-4 w-2/3 rounded bg-gray-200" />
-                      <div className="mb-1 h-3 w-full rounded bg-gray-100" />
-                      <div className="h-3 w-5/6 rounded bg-gray-100" />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {artifacts.urls.length > 0 ? (
-              <div className="space-y-2">
-                <h3 className="text-sm font-semibold">预览链接</h3>
-                {artifacts.urls.map((url) => (
-                  <a
-                    key={url}
-                    href={url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="block break-all rounded-lg border border-border bg-background px-3 py-2 text-sm transition-colors hover:bg-accent"
-                  >
-                    {url}
-                  </a>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        )}
-
-        {tab === 'code' && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">代码块</h3>
-              <span className="text-xs text-muted-foreground">{artifacts.codeBlocks.length} blocks</span>
-            </div>
-              {artifacts.codeBlocks.length === 0 ? (
-                <p className="text-sm text-muted-foreground">尚未发现 fenced 代码块。</p>
-              ) : (
-                <div className="space-y-2">
-                  {artifacts.codeBlocks.map((block, index) => (
-                    <div key={`${block.language}-${index}`} className="overflow-hidden rounded-lg border border-border bg-background">
-                      <div className="flex items-center justify-between border-b border-border bg-muted px-4 py-2">
-                        <div className="flex items-center gap-2">
-                          <Code className="h-4 w-4" />
-                          <span className="text-sm font-medium">{block.language}</span>
-                        </div>
-                      </div>
-                      <pre className="max-h-80 overflow-auto whitespace-pre-wrap bg-[#0d1117] px-4 py-3 text-xs leading-relaxed text-gray-200">
-                        {block.code}
-                      </pre>
-                    </div>
-                  ))}
-                </div>
-              )}
-          </div>
-        )}
-
-        {tab === 'files' && (
-          <div>
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <h3 className="text-sm font-semibold">Changed Files</h3>
-              {session?.filesUpdatedAt ? (
-                <span className="text-xs text-muted-foreground">
-                  {new Date(session.filesUpdatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </span>
-              ) : null}
-            </div>
-            {session?.filesTruncated ? (
-              <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                文件数量较多，仅显示前 500 个。
-              </div>
-            ) : null}
-            {!session ? (
-              <p className="text-sm text-muted-foreground">请先创建或选择会话。</p>
-            ) : (session.files || []).length === 0 ? (
-              <p className="text-sm text-muted-foreground">工作区目录下暂无文件。</p>
-            ) : (
-              <div className="space-y-1">
-                {(session.files || []).map((file) => (
-                  <div key={file.path} className="rounded-lg px-2 py-1.5 transition-colors hover:bg-accent">
-                    <div className="flex items-start gap-2">
-                      <File className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                      <div className="min-w-0 flex-1">
-                        <div className="break-all text-sm font-medium leading-snug">{file.path}</div>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                          <span>{formatBytes(file.size)}</span>
-                          {file.updatedAt ? <span>{new Date(file.updatedAt).toLocaleString()}</span> : null}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {tab === 'diff' && (
-          <div>
-            <h3 className="mb-2 text-sm font-semibold">Diff 文本</h3>
-            {artifacts.diffs.length === 0 ? (
-              <p className="text-sm text-muted-foreground">尚未检测到 diff 代码块。</p>
-            ) : (
-              <div className="space-y-2">
-                {artifacts.diffs.map((diff, index) => (
-                  <pre
-                    key={index}
-                    className="max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-[#0d1117] p-3 text-xs leading-relaxed text-gray-200"
-                  >
-                    {diff}
-                  </pre>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {debugMode && tab === 'events' && (
-          <div className="space-y-2">
-            {events.length === 0 ? (
-              <p className="text-sm text-muted-foreground">暂无代理事件。</p>
-            ) : (
-              events.map((event, index) => (
-                <div key={index} className="rounded-lg border border-border bg-background p-3">
-                  <div className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                    <Terminal className="h-3.5 w-3.5" />
-                    <span>{event.agent || 'agent'}</span>
-                    <span>{event.type || 'event'}</span>
-                  </div>
-                  <pre className="max-h-48 overflow-auto whitespace-pre-wrap text-xs leading-relaxed">
-                    {extractText(event)}
-                  </pre>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-
-        {tab === 'history' && (
-          <div className="space-y-2">
-            {session?.turns.map((turn) => (
-              <div key={turn.id} className="rounded-lg border border-border bg-card p-3">
-                <div className="mb-2 flex items-start gap-2">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" />
-                  <div className="min-w-0 flex-1">
-                    <div className="mb-1 line-clamp-2 text-sm font-medium">{turn.userMessage}</div>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <History className="h-3.5 w-3.5" />
-                      <span>{turn.runs.length} 次运行</span>
-                      <span>·</span>
-                      <span>{new Date(turn.createdAt).toLocaleString()}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-            {!session || session.turns.length === 0 ? (
-              <p className="text-sm text-muted-foreground">暂无版本历史。</p>
-            ) : null}
-          </div>
+      <div className="min-h-0 flex-1 overflow-hidden">
+        {!hasSession ? (
+          <EmptyState text="请先创建或选择会话" />
+        ) : state.activeTab === 'preview' ? (
+          <PreviewTab
+            conversationId={conversationId}
+            settings={settings}
+            path={state.activeArtifactPath || state.activeFilePath}
+          />
+        ) : state.activeTab === 'diff' ? (
+          <DiffTab diff={diff} loading={loading.diff} activeFilePath={state.activeFilePath} />
+        ) : state.activeTab === 'edit' ? (
+          <EditTab
+            editor={editor}
+            onContentChange={(content) =>
+              setEditor((current) => ({
+                ...current,
+                content,
+                dirty: content !== current.originalContent,
+              }))
+            }
+            onSave={() => void saveEditor()}
+          />
+        ) : state.activeTab === 'files' ? (
+          <FilesTab
+            tree={tree}
+            loading={loading.tree}
+            onOpenFile={(path) => onStateChange({
+              activeFilePath: path,
+              activeTab: 'edit',
+              activeBaseVersionId: undefined,
+              activeTargetVersionId: undefined,
+            })}
+            onPreviewFile={(path) => onStateChange({
+              activeArtifactPath: path,
+              activeFilePath: path,
+              activeTab: 'preview',
+              activeBaseVersionId: undefined,
+              activeTargetVersionId: undefined,
+            })}
+            onDiffFile={(path) => onStateChange({
+              activeFilePath: path,
+              activeTab: 'diff',
+              activeBaseVersionId: undefined,
+              activeTargetVersionId: undefined,
+            })}
+          />
+        ) : (
+          <HistoryTab
+            versions={versions}
+            loading={loading.versions}
+            onViewDiff={(version) => onStateChange({
+              activeTab: 'diff',
+              activeBaseVersionId: undefined,
+              activeTargetVersionId: version.id,
+            })}
+            onRollback={rollback}
+          />
         )}
       </div>
     </aside>
   );
+}
+
+function EmptyState({ text }: { text: string }) {
+  return <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">{text}</div>;
 }

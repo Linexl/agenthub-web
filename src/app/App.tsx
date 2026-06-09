@@ -40,6 +40,7 @@ import {
 import type {
   AgentRunView,
   AgentPromptSnapshot,
+  ArtifactAction,
   ArtifactContent,
   BackendPromptDebug,
   ChatAttachment,
@@ -52,8 +53,10 @@ import type {
   PermissionDecision,
   ProxyEvent,
   AgentSelection,
+  RightPanelState,
   SettingsState,
 } from './types';
+import type { ParsedArtifact } from './components/chat/Artifacts';
 
 const DRAFT_SESSION_ID = 'draft_new_session';
 
@@ -79,6 +82,7 @@ export default function App() {
     customAgents[0] ? { type: 'custom', id: customAgents[0].id } : { type: 'base', id: DEFAULT_AGENT_ID }
   ));
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
+  const [rightPanelState, setRightPanelState] = useState<RightPanelState>({ activeTab: 'preview' });
   const eventSourcesRef = useRef(new Map<string, EventSource>());
   const sessionsRef = useRef(sessions);
   const activeSessionIdRef = useRef(activeSessionId);
@@ -893,6 +897,52 @@ export default function App() {
     });
   }
 
+  function updateRightPanelState(patch: Partial<RightPanelState>) {
+    setRightPanelState((current) => ({ ...current, ...patch }));
+  }
+
+  function handleArtifactAction(artifact: ParsedArtifact, action: ArtifactAction) {
+    setRightPanelOpen(true);
+    if (action === 'preview') {
+      setRightPanelState({
+        activeTab: 'preview',
+        activeArtifactPath: artifact.path,
+        activeFilePath: artifact.path,
+        activeBaseVersionId: undefined,
+        activeTargetVersionId: undefined,
+      });
+      return;
+    }
+    if (action === 'diff') {
+      setRightPanelState({
+        activeTab: 'diff',
+        activeArtifactPath: artifact.path,
+        activeFilePath: artifact.path,
+        activeBaseVersionId: undefined,
+        activeTargetVersionId: undefined,
+      });
+      return;
+    }
+    if (action === 'edit') {
+      setRightPanelState({
+        activeTab: 'edit',
+        activeArtifactPath: artifact.path,
+        activeFilePath: artifact.path,
+        activeBaseVersionId: undefined,
+        activeTargetVersionId: undefined,
+      });
+      return;
+    }
+    setRightPanelState({
+      activeTab: 'history',
+      activeArtifactPath: artifact.path,
+      activeFilePath: artifact.path,
+      artifactHistoryFilterPath: artifact.path,
+      activeBaseVersionId: undefined,
+      activeTargetVersionId: undefined,
+    });
+  }
+
   function openTurnStream(
     conversationId: string,
     turnId: string,
@@ -1045,6 +1095,7 @@ export default function App() {
           onSettingsChange={updateSettings}
           onCreateSession={newSession}
           onReadArtifact={readArtifact}
+          onArtifactAction={handleArtifactAction}
           onRegenerateRun={regenerateRun}
           onToggleMessageContextPin={toggleMessageContextPin}
           debugMode={settings.debugMode}
@@ -1055,7 +1106,12 @@ export default function App() {
         />
       )}
       {mainView === 'chat' && rightPanelOpen ? (
-        <RightPanel session={activeSession} debugMode={settings.debugMode} />
+        <RightPanel
+          session={activeSession}
+          settings={settings}
+          state={rightPanelState}
+          onStateChange={updateRightPanelState}
+        />
       ) : null}
     </div>
   );

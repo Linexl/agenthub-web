@@ -17,13 +17,13 @@ import { CustomAgentAvatar } from '../AgentAvatar';
 import { MarkdownMessage } from './MarkdownMessage';
 import {
   ArtifactMessageBubble,
-  ArtifactPreviewModal,
   ParsedArtifact,
   parseArtifactsFromText,
 } from './Artifacts';
 import type {
   AgentRunView,
   AgentPromptSnapshot,
+  ArtifactAction,
   ArtifactContent,
   BackendPromptDebug,
   ChatAttachment,
@@ -439,6 +439,7 @@ export function RunBlock({
   turnId,
   orchestratorAvatar,
   onReadArtifact,
+  onArtifactAction,
   onRegenerate,
   onToggleContextPin,
   messageLabel,
@@ -453,6 +454,7 @@ export function RunBlock({
   turnId: string;
   orchestratorAvatar?: Pick<OrchestratorSettings, 'avatarIcon' | 'avatarColor'>;
   onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
+  onArtifactAction: (artifact: ParsedArtifact, action: ArtifactAction) => void;
   onRegenerate?: () => void;
   onToggleContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
   messageLabel?: string;
@@ -479,7 +481,6 @@ export function RunBlock({
   const isOrchestratorRun = run.agent === ORCHESTRATOR_AGENT_ID || identity.name === 'Orchestrator';
   const promptSnapshot = findRunPromptSnapshot(run, backendPrompt);
   const artifacts = parsedArtifactResult.artifacts;
-  const [previewArtifact, setPreviewArtifact] = useState<ParsedArtifact | null>(null);
   const [agentInfoOpen, setAgentInfoOpen] = useState(false);
   const agentInfoRef = useRef<HTMLDivElement | null>(null);
 
@@ -594,16 +595,10 @@ export function RunBlock({
             ) : null}
           </div>
           {artifacts.length > 0 ? (
-            <ArtifactMessageBubble artifacts={artifacts} onPreview={setPreviewArtifact} />
+            <ArtifactMessageBubble artifacts={artifacts} onArtifactAction={onArtifactAction} />
           ) : null}
         </div>
       </div>
-      <ArtifactPreviewModal
-        artifact={previewArtifact}
-        conversationId={conversationId}
-        onReadArtifact={onReadArtifact}
-        onClose={() => setPreviewArtifact(null)}
-      />
     </div>
   );
 }

@@ -2,7 +2,8 @@ import { MessageSquareQuote, Bot, Terminal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { RefObject } from 'react';
 import { AGENTS } from '../../agenthub';
-import type { ArtifactContent, ChatSession, CustomAgent, SettingsState } from '../../types';
+import type { ArtifactAction, ArtifactContent, ChatSession, CustomAgent, SettingsState } from '../../types';
+import type { ParsedArtifact } from './Artifacts';
 import { RunBlock, UserTurnBlock } from './ChatMessageBlocks';
 import type { QuoteDraft } from './types';
 
@@ -22,6 +23,7 @@ export function ChatMessageList({
   scrollRef,
   onScroll,
   onReadArtifact,
+  onArtifactAction,
   onRegenerateRun,
   onToggleMessageContextPin,
   onAddQuote,
@@ -34,6 +36,7 @@ export function ChatMessageList({
   scrollRef: RefObject<HTMLDivElement | null>;
   onScroll: () => void;
   onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
+  onArtifactAction: (artifact: ParsedArtifact, action: ArtifactAction) => void;
   onRegenerateRun: (params: { conversationId: string; turnId: string; runId: string }) => void;
   onToggleMessageContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
   onAddQuote: (quote: Omit<QuoteDraft, 'id'>) => void;
@@ -170,6 +173,7 @@ export function ChatMessageList({
                         conversationId={session.id}
                         orchestratorAvatar={settings.orchestrator}
                         onReadArtifact={onReadArtifact}
+                        onArtifactAction={onArtifactAction}
                         turnId={turn.id}
                         onRegenerate={() => onRegenerateRun({ conversationId: session.id, turnId: turn.id, runId: run.runId })}
                         onToggleContextPin={onToggleMessageContextPin}

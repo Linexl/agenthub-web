@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { FileText, Globe2, Maximize2, X } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Code2, FileText, GitCompare, Globe2, History, Maximize2, X } from 'lucide-react';
 import { MarkdownMessage } from './MarkdownMessage';
-import type { ArtifactContent } from '../../types';
+import type { ArtifactAction, ArtifactContent } from '../../types';
 
 export type ParsedArtifactType = 'html' | 'markdown';
 
@@ -38,16 +39,16 @@ const artifactTypeMeta: Record<ParsedArtifactType, {
 
 export function ArtifactMessageBubble({
   artifacts,
-  onPreview,
+  onArtifactAction,
 }: {
   artifacts: ParsedArtifact[];
-  onPreview: (artifact: ParsedArtifact) => void;
+  onArtifactAction: (artifact: ParsedArtifact, action: ArtifactAction) => void;
 }) {
   return (
     <div className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card">
       <div className="divide-y divide-border/70">
         {artifacts.map((artifact) => (
-          <ArtifactMessageItem key={artifact.id} artifact={artifact} onPreview={onPreview} />
+          <ArtifactMessageItem key={artifact.id} artifact={artifact} onArtifactAction={onArtifactAction} />
         ))}
       </div>
     </div>
@@ -56,18 +57,24 @@ export function ArtifactMessageBubble({
 
 function ArtifactMessageItem({
   artifact,
-  onPreview,
+  onArtifactAction,
 }: {
   artifact: ParsedArtifact;
-  onPreview: (artifact: ParsedArtifact) => void;
+  onArtifactAction: (artifact: ParsedArtifact, action: ArtifactAction) => void;
 }) {
   const meta = artifactTypeMeta[artifact.type];
   const Icon = meta.icon;
 
   return (
-    <button
-      type="button"
-      onClick={() => onPreview(artifact)}
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => onArtifactAction(artifact, 'preview')}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        onArtifactAction(artifact, 'preview');
+      }}
       className="group/artifact flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/60"
     >
       <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${meta.iconClass}`}>
@@ -85,8 +92,53 @@ function ArtifactMessageItem({
           <span className="min-w-0 truncate font-mono text-[11px]">{artifact.path}</span>
         </div>
       </div>
-      <Maximize2 className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover/artifact:text-foreground" />
-    </button>
+      <div className="flex shrink-0 items-center gap-1">
+        <ArtifactActionButton label="预览" onClick={() => onArtifactAction(artifact, 'preview')}>
+          <Maximize2 className="h-3.5 w-3.5" />
+        </ArtifactActionButton>
+        <ArtifactActionButton label="Diff" onClick={() => onArtifactAction(artifact, 'diff')}>
+          <GitCompare className="h-3.5 w-3.5" />
+        </ArtifactActionButton>
+        <ArtifactActionButton label="编辑" onClick={() => onArtifactAction(artifact, 'edit')}>
+          <Code2 className="h-3.5 w-3.5" />
+        </ArtifactActionButton>
+        <ArtifactActionButton label="历史" onClick={() => onArtifactAction(artifact, 'history')}>
+          <History className="h-3.5 w-3.5" />
+        </ArtifactActionButton>
+      </div>
+    </div>
+  );
+}
+
+function ArtifactActionButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        event.stopPropagation();
+        onClick();
+      }}
+      className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      title={label}
+      aria-label={label}
+    >
+      {children}
+    </span>
   );
 }
 

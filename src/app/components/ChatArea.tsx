@@ -7,6 +7,7 @@ import {
 } from '../agenthub';
 import type {
   ArtifactContent,
+  ArtifactAction,
   ChatAttachment,
   ChatSession,
   ConnectionStatus,
@@ -15,6 +16,7 @@ import type {
   PermissionDecision,
   SettingsState,
 } from '../types';
+import type { ParsedArtifact } from './chat/Artifacts';
 import { ChatComposer } from './chat/ChatComposer';
 import { ChatHeader } from './chat/ChatHeader';
 import { ChatMessageList } from './chat/ChatMessageList';
@@ -51,6 +53,7 @@ type ChatAreaProps = {
   onSettingsChange: (patch: Partial<SettingsState>) => void;
   onCreateSession: () => void;
   onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
+  onArtifactAction: (artifact: ParsedArtifact, action: ArtifactAction) => void;
   onRegenerateRun: (params: { conversationId: string; turnId: string; runId: string }) => void;
   onToggleMessageContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
   debugMode: boolean;
@@ -75,6 +78,7 @@ export function ChatArea({
   onSettingsChange,
   onCreateSession,
   onReadArtifact,
+  onArtifactAction,
   onRegenerateRun,
   onToggleMessageContextPin,
   debugMode,
@@ -227,6 +231,7 @@ export function ChatArea({
         scrollRef={messagesScrollRef}
         onScroll={handleMessagesScroll}
         onReadArtifact={onReadArtifact}
+        onArtifactAction={onArtifactAction}
         onRegenerateRun={onRegenerateRun}
         onToggleMessageContextPin={onToggleMessageContextPin}
         onAddQuote={(quote) =>
