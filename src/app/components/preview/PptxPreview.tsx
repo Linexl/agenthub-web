@@ -24,9 +24,11 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
       if (!container) return;
       if (renderingRef.current || successfulRenderKeyRef.current) return;
       const rect = container.getBoundingClientRect();
+      const contentWidth = container.clientWidth || rect.width;
+      const contentHeight = container.clientHeight || rect.height;
       setViewport((current) => {
-        const width = Math.floor(rect.width);
-        const nextHeight = Math.floor(rect.height);
+        const width = Math.max(0, Math.floor(contentWidth) - 16);
+        const nextHeight = Math.floor(contentHeight);
         if (current.width === width && current.height === nextHeight) return current;
         return { width, height: nextHeight };
       });
@@ -90,7 +92,7 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
     import('pptx-preview')
       .then((pptxPreview) => {
         if (cancelled || !wrapperRef.current) return;
-        const width = Math.max(320, viewport.width);
+        const width = Math.max(240, viewport.width);
         const viewHeight = Math.max(240, viewport.height);
         previewer = pptxPreview.init(wrapperRef.current, { width, height: viewHeight, mode });
         return previewer.preview(pptxBuffer.slice(0)).then(() => {
@@ -138,7 +140,7 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
   }, [mode, pptxBuffer, src, viewport.width]);
 
   return (
-    <div ref={containerRef} className="relative h-full w-full overflow-auto bg-white" style={{ height }}>
+    <div ref={containerRef} className="relative h-full w-full overflow-y-auto overflow-x-hidden bg-white" style={{ height }}>
       {loading ? (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-50 text-sm text-slate-500">
           正在渲染 PPTX...
@@ -154,7 +156,7 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
       ) : null}
       <div
         ref={wrapperRef}
-        className="mx-auto min-h-full w-full [&_.pptx-preview-slide-wrapper]:shadow-sm [&_.pptx-preview-wrapper]:!bg-white [&_.pptx-preview-wrapper]:mx-auto"
+        className="mx-auto min-h-full w-full max-w-full [&_.pptx-preview-slide-wrapper]:max-w-full [&_.pptx-preview-slide-wrapper]:shadow-sm [&_.pptx-preview-wrapper]:!bg-white [&_.pptx-preview-wrapper]:mx-auto [&_.pptx-preview-wrapper]:max-w-full"
       />
     </div>
   );
@@ -167,9 +169,12 @@ function normalizeRenderedPptx(root: HTMLDivElement | null) {
     previewWrapper.style.setProperty('background', '#fff', 'important');
     previewWrapper.style.removeProperty('height');
     previewWrapper.style.setProperty('min-height', '100%');
+    previewWrapper.style.setProperty('max-width', '100%');
+    previewWrapper.style.setProperty('overflow-x', 'hidden');
   }
   root.querySelectorAll<HTMLElement>('.pptx-preview-slide-wrapper').forEach((slide) => {
     slide.style.setProperty('box-shadow', '0 1px 4px rgba(15, 23, 42, 0.16)');
+    slide.style.setProperty('max-width', '100%');
   });
   return root.querySelectorAll('.pptx-preview-slide-wrapper').length > 0 && root.textContent?.trim();
 }
@@ -184,7 +189,7 @@ async function renderFallbackPreview(buffer: ArrayBuffer, root: HTMLDivElement, 
     .sort((left, right) => slideNumber(left) - slideNumber(right));
   if (!slidePaths.length) return false;
 
-  const scale = Math.max(320, width) / slideSize.width;
+  const scale = Math.max(240, width) / slideSize.width;
   const slideWidth = Math.round(slideSize.width * scale);
   const slideHeight = Math.round(slideSize.height * scale);
   const wrapper = document.createElement('div');
