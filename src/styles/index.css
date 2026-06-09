@@ -221,3 +221,65 @@
 .agent-markdown .hljs-strong {
   font-weight: 700;
 }
+
+.code-editor .hljs-comment,
+.code-editor .hljs-quote {
+  color: #6b7280;
+}
+
+.code-editor .hljs-keyword,
+.code-editor .hljs-selector-tag,
+.code-editor .hljs-subst {
+  color: #c084fc;
+}
+
+.code-editor .hljs-string,
+.code-editor .hljs-attr,
+.code-editor .hljs-symbol,
+.code-editor .hljs-bullet {
+  color: #86efac;
+}
+
+.code-editor .hljs-title,
+.code-editor .hljs-section,
+.code-editor .hljs-name {
+  color: #93c5fd;
+}
+
+.code-editor .hljs-number,
+.code-editor .hljs-literal,
+.code-editor .hljs-variable,
+.code-editor .hljs-template-variable {
+  color: #fbbf24;
+}
+
+.code-editor .hljs-built_in,
+.code-editor .hljs-type,
+.code-editor .hljs-class {
+  color: #fda4af;
+}
+
+.code-editor .hljs-meta,
+.code-editor .hljs-doctag {
+  color: #67e8f9;
+}
+
+.code-editor-scrollbar {
+  scrollbar-color: #334155 #0d1117;
+  scrollbar-width: thin;
+}
+
+.code-editor-scrollbar::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.code-editor-scrollbar::-webkit-scrollbar-track {
+  background: #0d1117;
+}
+
+.code-editor-scrollbar::-webkit-scrollbar-thumb {
+  border: 2px solid #0d1117;
+  border-radius: 999px;
+  background: #334155;
+}
