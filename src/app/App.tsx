@@ -176,6 +176,12 @@ export default function App() {
   }, [connectionStatus, activeSession?.id]);
 
   useEffect(() => {
+    setRightPanelState((current) => ({
+      activeTab: current.activeTab,
+    }));
+  }, [activeSession?.id]);
+
+  useEffect(() => {
     setConnectionStatus('connecting');
     setConnectionError('');
 
