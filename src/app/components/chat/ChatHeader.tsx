@@ -85,7 +85,7 @@ export function ChatHeader({
               <button
                 type="button"
                 onClick={() => onSelectAgent(selectionForConversationAgent(singleConversationAgent))}
-                className="inline-flex h-6 max-w-48 items-center gap-1.5 rounded px-1 py-0.5 text-left outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-6 max-w-48 items-center gap-1.5 rounded px-1 py-0.5 text-left text-sm font-normal leading-none text-muted-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label={`打开 ${singleConversationAgent.name} 设置`}
               >
                 <AgentListAvatar agent={singleConversationAgent} className="h-4 w-4 rounded" iconClassName="h-2.5 w-2.5 text-white" />

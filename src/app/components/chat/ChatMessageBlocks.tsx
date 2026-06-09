@@ -530,7 +530,7 @@ export function RunBlock({
       {agentInfoOpen && !isOrchestratorRun ? <AgentInfoCard identity={identity} /> : null}
       <div className="min-w-0 w-fit max-w-full">
         <div className="mb-2 flex items-baseline gap-2">
-          <span className="text-base font-medium leading-none">{identity.name}</span>
+          <span className="text-sm font-medium leading-none">{identity.name}</span>
           <span className="text-xs leading-none text-muted-foreground">
             {run.status === 'running' ? (
               <>{runStatusLabel(run.status)} · {formatElapsedTime(run.createdAt, nowMs)}</>
@@ -636,7 +636,7 @@ export function UserTurnBlock({
       <div className="relative">
         <div className="min-w-0 w-fit max-w-full">
           <div className="mb-2 flex items-baseline gap-2">
-            <span className="text-base font-medium leading-none">
+            <span className="text-sm font-medium leading-none">
               {turn.kind === 'orchestrator' ? 'Orchestrator' : '系统'}
             </span>
             <span className="text-xs leading-none text-muted-foreground">
