@@ -136,7 +136,7 @@ function WebPreviewArtifactCard({
           <ArtifactActionButton label="刷新" onClick={() => setReloadKey((current) => current + 1)}>
             <RefreshCcw className="h-4 w-4" />
           </ArtifactActionButton>
-          <ArtifactActionButton label="全屏预览" onClick={() => onArtifactAction(artifact, 'preview')}>
+          <ArtifactActionButton label="打开右侧预览" onClick={() => onArtifactAction(artifact, 'preview')}>
             <Maximize2 className="h-4 w-4" />
           </ArtifactActionButton>
         </div>
@@ -150,7 +150,7 @@ function WebPreviewArtifactCard({
           event.preventDefault();
           onArtifactAction(artifact, 'preview');
         }}
-        className="relative block max-h-[420px] min-h-64 w-full cursor-pointer overflow-auto bg-white text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="artifact-preview-scrollbar relative block max-h-[420px] min-h-64 w-full cursor-pointer overflow-auto bg-white text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ArtifactCardPreview
           artifact={artifact}
