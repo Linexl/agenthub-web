@@ -228,7 +228,9 @@ function WebPreviewArtifactCard({
             </ArtifactPrimaryButton>
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className="h-7 border-t border-border bg-muted/60" aria-hidden="true" />
+      )}
       {fullscreenOpen ? (
         <ArtifactPreviewModal
           artifact={artifact}
