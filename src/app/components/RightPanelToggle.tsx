@@ -15,23 +15,14 @@ export function RightPanelToggle({ open, onToggle }: RightPanelToggleProps) {
       type="button"
       onClick={onToggle}
       className={cn(
-        'group inline-flex h-9 w-9 items-center justify-center rounded-lg border shadow-sm outline-none transition-all duration-200',
-        'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-        open
-          ? 'border-border bg-muted/70 text-foreground hover:border-border/80 hover:bg-accent'
-          : 'border-blue-200 bg-blue-50 text-blue-700 hover:border-blue-300 hover:bg-blue-100 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:border-blue-800 dark:hover:bg-blue-950/70',
+        'inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors',
+        'hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+        open && 'bg-accent/70 text-foreground',
       )}
       aria-pressed={open}
       aria-label={label}
     >
-      <span
-        className={cn(
-          'flex h-5 w-5 items-center justify-center rounded-md transition-colors',
-          open ? 'bg-background text-muted-foreground group-hover:text-foreground' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300',
-        )}
-      >
-        <Icon className="h-3.5 w-3.5" />
-      </span>
+      <Icon className="h-4 w-4" />
     </button>
   );
 }
