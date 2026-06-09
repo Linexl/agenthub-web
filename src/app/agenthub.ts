@@ -80,6 +80,7 @@ export function createRun(runId: string, agent: string): AgentRunView {
     agent,
     content: '',
     thoughtContent: '',
+    activeThoughtContent: '',
     events: [],
     permissions: [],
     status: 'running',

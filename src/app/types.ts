@@ -60,6 +60,7 @@ export type AgentRunView = {
   agent: string;
   content: string;
   thoughtContent: string;
+  activeThoughtContent: string;
   events: ProxyEvent[];
   permissions: PermissionReview[];
   status: RunStatus;

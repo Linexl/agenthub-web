@@ -2,8 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bot,
   Check,
-  ChevronDown,
-  ChevronRight,
   Copy,
   FileText,
   Pin,
@@ -471,10 +469,7 @@ export function RunBlock({
   onToggleContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
   messageLabel?: string;
 }) {
-  const hasThought = showThoughtProcess && Boolean(run.thoughtContent.trim());
-  const hasContent = Boolean(run.content.trim());
-  const shouldAutoExpandThought = run.status === 'running' && hasThought && !hasContent;
-  const [thoughtCollapsed, setThoughtCollapsed] = useState(!shouldAutoExpandThought);
+  const hasActiveThought = showThoughtProcess && run.status === 'running' && Boolean(run.activeThoughtContent.trim());
   const importantEvents = run.events.filter((event) => {
     return (
       event.type === 'stderr' ||
@@ -501,10 +496,6 @@ export function RunBlock({
   const artifacts = parsedArtifactResult.artifacts;
   const [agentInfoOpen, setAgentInfoOpen] = useState(false);
   const agentInfoRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setThoughtCollapsed(!shouldAutoExpandThought);
-  }, [shouldAutoExpandThought]);
 
   useEffect(() => {
     if (!agentInfoOpen) return;
@@ -561,7 +552,7 @@ export function RunBlock({
         </div>
         {debugMode && promptSnapshot ? <RunPromptDebugBlock snapshot={promptSnapshot} /> : null}
         <div className="space-y-2">
-          {hasThought || displayContent || showTypingInMainBubble || (debugMode && importantEvents.length > 0) ? (
+          {hasActiveThought || displayContent || showTypingInMainBubble || (debugMode && importantEvents.length > 0) ? (
             <div className="w-fit max-w-full">
             <div className="group/message relative pb-8">
               <div
@@ -569,27 +560,12 @@ export function RunBlock({
                 data-quotable-message="true"
                 data-quote-source={messageLabel || identity.name}
               >
-            {hasThought ? (
-              <div className="border-b border-indigo-100 bg-indigo-50/70 text-indigo-950">
-                <button
-                  type="button"
-                  onClick={() => setThoughtCollapsed((current) => !current)}
-                  className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs font-medium"
-                >
-                  <span className="flex items-center gap-2">
-                    {thoughtCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                    思考过程
-                  </span>
-                </button>
-                {!thoughtCollapsed ? (
-                  <div className="max-h-64 overflow-auto whitespace-pre-wrap border-t border-indigo-100 bg-white/45 px-3 py-2 text-xs leading-relaxed text-slate-700">
-                    {run.thoughtContent}
-                  </div>
-                ) : null}
+            {displayContent ? <MarkdownMessage content={displayContent} /> : null}
+            {hasActiveThought ? (
+              <div className="max-h-40 overflow-auto whitespace-pre-wrap px-4 pb-1 pt-3 text-xs leading-relaxed text-muted-foreground">
+                {run.activeThoughtContent}
               </div>
             ) : null}
-
-            {displayContent ? <MarkdownMessage content={displayContent} /> : null}
             {showTypingInMainBubble ? <TypingDots /> : null}
 
             {debugMode && importantEvents.length > 0 ? (

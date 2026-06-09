@@ -370,6 +370,7 @@ function normalizeRun(value: unknown): AgentRunView {
     agent: typeof record?.agent === 'string' ? record.agent : 'agent',
     content: typeof record?.content === 'string' ? record.content : '',
     thoughtContent: typeof record?.thoughtContent === 'string' ? record.thoughtContent : '',
+    activeThoughtContent: '',
     events: Array.isArray(record?.events) ? record.events : [],
     permissions: Array.isArray(record?.permissions)
       ? record.permissions.flatMap((value) => {

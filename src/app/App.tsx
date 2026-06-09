@@ -1525,12 +1525,18 @@ function applyEventToRuns(
   const text = eventText(event);
   const appendThought = isThoughtEvent(event) && text;
   const appendContent = isTextEvent(event) && !isThoughtEvent(event) && text;
+  const receivedNonThoughtText = isTextEvent(event) && !isThoughtEvent(event);
 
   const updated: AgentRunView = {
     ...base,
     agent,
     content: appendContent ? `${base.content}${text}` : base.content,
     thoughtContent: appendThought ? `${base.thoughtContent}${text}` : base.thoughtContent,
+    activeThoughtContent: appendThought
+      ? `${base.activeThoughtContent}${text}`
+      : receivedNonThoughtText
+        ? ''
+        : base.activeThoughtContent,
     events: [...base.events, event],
     permissions: applyPermissionEvent(base.permissions, event),
     status: event.type === 'run.started' ? 'running' : runStatusFromEvent(event, base.status),
