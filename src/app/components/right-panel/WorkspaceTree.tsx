@@ -98,7 +98,7 @@ function TreeNode({
         disabled={isDeleted}
         onClick={() => onOpenFile(node.path)}
         className={`min-w-0 flex-1 truncate text-left disabled:cursor-not-allowed ${
-          isDeleted ? 'line-through decoration-red-500 decoration-2' : ''
+          isDeleted ? 'line-through decoration-red-500 decoration-[1px]' : ''
         }`}
         title={node.path}
       >
@@ -165,10 +165,10 @@ function ChangeBadge({
 
   return (
     <span
-      className={`shrink-0 rounded px-1.5 py-0.5 text-xs leading-none ${compact ? 'max-w-16' : 'max-w-[5.75rem]'} ${tone}`}
+      className={`inline-flex h-5 shrink-0 items-center rounded px-1.5 text-xs leading-none ${compact ? 'max-w-16' : 'max-w-[5.75rem]'} ${tone}`}
       title={label}
     >
-      <span className="block truncate">{label}</span>
+      <span className="min-w-0 truncate">{label}</span>
     </span>
   );
 }
