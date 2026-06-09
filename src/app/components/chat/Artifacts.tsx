@@ -508,10 +508,11 @@ export function parseArtifactsFromText(content: string): {
 
   appendTextBlock(blocks, cleanedParts, content.slice(cursor));
   const dedupedBlocks = dedupeArtifactBlocks(blocks);
+  const dedupedArtifacts = dedupedBlocks.flatMap((block) => block.type === 'artifact' ? [block.artifact] : []);
 
   return {
     content: cleanedParts.join('\n\n').replace(/\n{3,}/g, '\n\n').trim(),
-    artifacts: Array.from(artifacts.values()).slice(0, 6),
+    artifacts: dedupedArtifacts.length ? dedupedArtifacts.slice(0, 6) : Array.from(artifacts.values()).slice(0, 6),
     blocks: dedupedBlocks,
   };
 }

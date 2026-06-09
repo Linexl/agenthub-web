@@ -609,12 +609,23 @@ export function RunBlock({
               {artifactBlocks.map((block, index) => (
                 block.type === 'text' ? (
                   <div key={`text-${index}`} className="w-fit max-w-full">
-                    <div
-                      className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card"
-                      data-quotable-message="true"
-                      data-quote-source={messageLabel || identity.name}
-                    >
-                      <MarkdownMessage content={block.content} />
+                    <div className="group/message relative pb-8">
+                      <div
+                        className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card"
+                        data-quotable-message="true"
+                        data-quote-source={messageLabel || identity.name}
+                      >
+                        <MarkdownMessage content={block.content} />
+                      </div>
+                      {run.status !== 'running' ? (
+                        <MessageActions
+                          copyText={block.content}
+                          pinned={Boolean(run.pinnedContextAt)}
+                          canRegenerate
+                          onRegenerate={onRegenerate}
+                          onToggleContextPin={() => onToggleContextPin({ conversationId, turnId, runId: run.runId })}
+                        />
+                      ) : null}
                     </div>
                   </div>
                 ) : (
