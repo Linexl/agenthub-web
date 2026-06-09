@@ -61,6 +61,9 @@ function HistoryRow({
         <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
           {kindLabel(version.kind)}
         </span>
+        {isCurrent ? (
+          <span className="shrink-0 rounded bg-blue-100 px-1.5 py-0.5 text-[11px] text-blue-600">当前版本</span>
+        ) : null}
         <ChangeBadge change={versionSummaryChange(version)} />
         {open ? (
           <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
