@@ -1,4 +1,4 @@
-import { Braces, Code2, FileCode2, FileText, Hash, Maximize2, Save, ScrollText, TerminalSquare } from 'lucide-react';
+import { Braces, Code2, FileCode2, FileText, Hash, Maximize2, Save, ScrollText, TerminalSquare, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import hljs from 'highlight.js/lib/core';
 import bash from 'highlight.js/lib/languages/bash';
@@ -48,7 +48,7 @@ export function EditTab({
   const highlightedHtml = useMemo(() => highlightCode(editor.content, language), [editor.content, language]);
   const lineCount = Math.max(1, editor.content.split(/\r\n|\r|\n/).length);
   const lineNumbers = useMemo(() => Array.from({ length: lineCount }, (_, index) => index + 1), [lineCount]);
-  const gutterWidth = `${Math.max(2.25, String(lineCount).length * 0.62 + 1.5)}rem`;
+  const gutterWidth = `${String(lineCount).length + 2}ch`;
   const highlightRef = useRef<HTMLPreElement | null>(null);
   const gutterScrollRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -172,14 +172,32 @@ export function EditTab({
         </div>
       </div>
       {fullscreenOpen ? (
-        <div className="fixed inset-0 z-50 bg-background">
-          <iframe
-            ref={iframeRef}
-            title="全屏编辑器"
-            srcDoc={fullscreenSrcDoc}
-            sandbox="allow-scripts"
-            className="h-full w-full border-0"
-          />
+        <div className="fixed inset-0 z-50 flex bg-black/55 p-4">
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
+            <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4">
+              <div className="min-w-0">
+                <div className="truncate text-sm font-semibold text-slate-900">{editor.file.name}</div>
+                <p className="truncate font-mono text-[11px] text-slate-400">{editor.path}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFullscreenOpen(false)}
+                className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                aria-label="关闭编辑"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 bg-slate-50">
+              <iframe
+                ref={iframeRef}
+                title="全屏编辑器"
+                srcDoc={fullscreenSrcDoc}
+                sandbox="allow-scripts"
+                className="h-full w-full border-0 bg-white"
+              />
+            </div>
+          </div>
         </div>
       ) : null}
     </div>
@@ -259,17 +277,17 @@ function fullscreenEditorHtml({ content, fileName, path }: { content: string; fi
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; height: 100vh; background: #0d1117; color: #e5e7eb; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    body { margin: 0; height: 100vh; background: #f8fafc; color: #0f172a; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     .shell { display: flex; height: 100vh; flex-direction: column; }
-    .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 56px; padding: 0 18px; border-bottom: 1px solid #1f2937; background: #111827; }
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 48px; padding: 0 14px; border-bottom: 1px solid #e2e8f0; background: #fff; }
     .title { min-width: 0; }
-    .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 650; color: #f8fafc; }
-    .path { margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; color: #94a3b8; }
+    .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; color: #0f172a; }
+    .path { margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; color: #94a3b8; }
     .actions { display: flex; gap: 8px; }
-    button { height: 32px; border: 1px solid #334155; border-radius: 6px; background: #0f172a; color: #cbd5e1; padding: 0 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    button:hover { background: #1e293b; color: #f8fafc; }
-    .save { border-color: #2563eb; color: #dbeafe; }
-    textarea { flex: 1; width: 100%; min-height: 0; resize: none; border: 0; outline: none; background: #0d1117; color: #e5e7eb; padding: 20px; font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; tab-size: 2; }
+    button { height: 30px; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; color: #64748b; padding: 0 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    button:hover { background: #f1f5f9; color: #0f172a; }
+    .save { border-color: #bfdbfe; color: #2563eb; }
+    textarea { flex: 1; width: 100%; min-height: 0; resize: none; border: 0; outline: none; background: #0d1117; color: #e5e7eb; padding: 18px; font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; tab-size: 2; }
   </style>
 </head>
 <body>
