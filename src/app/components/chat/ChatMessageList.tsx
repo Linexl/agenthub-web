@@ -26,6 +26,7 @@ export function ChatMessageList({
   onScroll,
   onReadArtifact,
   onArtifactAction,
+  onOpenDiff,
   onRegenerateRun,
   onToggleMessageContextPin,
   onAddQuote,
@@ -39,6 +40,7 @@ export function ChatMessageList({
   onScroll: () => void;
   onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
   onArtifactAction: (artifact: ParsedArtifact, action: ArtifactAction) => void;
+  onOpenDiff: (params: { path: string; scope?: 'file' | 'all' }) => void;
   onRegenerateRun: (params: { conversationId: string; turnId: string; runId: string }) => void;
   onToggleMessageContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
   onAddQuote: (quote: Omit<QuoteDraft, 'id'>) => void;
@@ -189,7 +191,7 @@ export function ChatMessageList({
                 {turn.diffCard ? (
                   <TurnDiffArtifactCard
                     diffCard={turn.diffCard}
-                    onOpenDiff={(path) => onArtifactAction(createDiffArtifact(path), 'diff')}
+                    onOpenDiff={(path, scope) => onOpenDiff({ path, scope })}
                   />
                 ) : null}
               </section>
@@ -219,14 +221,4 @@ function normalizeQuoteText(text: string) {
 
 function resolveRunLabel(agentId: string, customAgents: CustomAgent[]) {
   return customAgents.find((agent) => agent.id === agentId)?.name || AGENTS.find((agent) => agent.id === agentId)?.name || agentId || 'Agent';
-}
-
-function createDiffArtifact(path: string): ParsedArtifact {
-  const filename = path.split(/[?#]/)[0].split('/').filter(Boolean).pop() || path;
-  return {
-    id: `diff:${path}`,
-    type: 'code',
-    title: filename,
-    path,
-  };
 }

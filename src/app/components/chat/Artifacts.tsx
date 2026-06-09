@@ -244,7 +244,7 @@ export function TurnDiffArtifactCard({
   onOpenDiff,
 }: {
   diffCard: TurnDiffCard;
-  onOpenDiff: (path: string) => void;
+  onOpenDiff: (path: string, scope?: 'file' | 'all') => void;
 }) {
   const file = diffCard.file;
   const diffLines = createDiffPreviewLines(file.diff);
@@ -257,12 +257,16 @@ export function TurnDiffArtifactCard({
           <span className="min-w-0 truncate text-sm font-medium text-foreground">
             {file.path}
           </span>
-          <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-            +{file.additions}
-          </span>
-          <span className="shrink-0 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700">
-            -{file.deletions}
-          </span>
+          {file.additions > 0 ? (
+            <span className="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+              +{file.additions}
+            </span>
+          ) : null}
+          {file.deletions > 0 ? (
+            <span className="shrink-0 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700">
+              -{file.deletions}
+            </span>
+          ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <ArtifactActionButton label="复制路径" onClick={() => void copyArtifactPath(file.path)}>
@@ -296,10 +300,10 @@ export function TurnDiffArtifactCard({
         </span>
         <button
           type="button"
-          onClick={() => onOpenDiff(file.path)}
+          onClick={() => onOpenDiff(file.path, 'all')}
           className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-blue-600 transition-colors hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          查看 Diff
+          查看全部 Diff
         </button>
       </div>
     </div>

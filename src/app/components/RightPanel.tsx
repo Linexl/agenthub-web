@@ -84,9 +84,10 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
   const previewPath = state.previewFilePath || '';
   const diffPath = state.diffFilePath || '';
   const editPath = state.editFilePath || '';
+  const activeDiffPath = state.activeFilePath || diffPath;
   const activePath =
     state.activeTab === 'preview' ? previewPath :
-      state.activeTab === 'diff' ? diffPath :
+      state.activeTab === 'diff' ? activeDiffPath :
         state.activeTab === 'edit' ? editPath :
           state.activeTab === 'history' ? state.artifactHistoryFilterPath || '' : '';
 
@@ -129,10 +130,6 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
   const loadDiff = useCallback(async () => {
     if (!conversationId) return;
     const requestConversationId = conversationId;
-    if (!diffPath && !state.activeTargetVersionId) {
-      setDiff(null);
-      return;
-    }
     setLoading((current) => ({ ...current, diff: true }));
     try {
       const response = await requestWorkspaceDiff(settings, requestConversationId, {
@@ -378,7 +375,7 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
             path={previewPath}
           />
         ) : state.activeTab === 'diff' ? (
-          <DiffTab diff={diff} loading={loading.diff} activeFilePath={diffPath} />
+          <DiffTab diff={diff} loading={loading.diff} activeFilePath={activeDiffPath} />
         ) : state.activeTab === 'edit' ? (
           <EditTab
             editor={editor}
@@ -409,6 +406,7 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
             })}
             onDiffFile={(path) => onStateChange({
               diffFilePath: path,
+              activeFilePath: path,
               activeTab: 'diff',
               activeBaseVersionId: undefined,
               activeTargetVersionId: undefined,
@@ -420,6 +418,8 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
             loading={loading.versions}
             onViewDiff={(version) => onStateChange({
               activeTab: 'diff',
+              activeFilePath: undefined,
+              diffFilePath: undefined,
               activeBaseVersionId: undefined,
               activeTargetVersionId: version.id,
             })}

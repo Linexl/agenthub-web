@@ -54,6 +54,7 @@ type ChatAreaProps = {
   onCreateSession: () => void;
   onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
   onArtifactAction: (artifact: ParsedArtifact, action: ArtifactAction) => void;
+  onOpenDiff: (params: { path: string; scope?: 'file' | 'all' }) => void;
   onRegenerateRun: (params: { conversationId: string; turnId: string; runId: string }) => void;
   onToggleMessageContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
   debugMode: boolean;
@@ -79,6 +80,7 @@ export function ChatArea({
   onCreateSession,
   onReadArtifact,
   onArtifactAction,
+  onOpenDiff,
   onRegenerateRun,
   onToggleMessageContextPin,
   debugMode,
@@ -234,6 +236,7 @@ export function ChatArea({
         onScroll={handleMessagesScroll}
         onReadArtifact={onReadArtifact}
         onArtifactAction={onArtifactAction}
+        onOpenDiff={onOpenDiff}
         onRegenerateRun={onRegenerateRun}
         onToggleMessageContextPin={onToggleMessageContextPin}
         onAddQuote={(quote) =>

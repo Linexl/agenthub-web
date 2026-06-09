@@ -955,6 +955,7 @@ export default function App() {
       setRightPanelState({
         activeTab: 'diff',
         diffFilePath: artifact.path,
+        activeFilePath: artifact.path,
         activeBaseVersionId: undefined,
         activeTargetVersionId: undefined,
       });
@@ -975,6 +976,17 @@ export default function App() {
       activeFilePath: artifact.path,
       diffFilePath: artifact.path,
       artifactHistoryFilterPath: artifact.path,
+      activeBaseVersionId: undefined,
+      activeTargetVersionId: undefined,
+    });
+  }
+
+  function handleOpenDiff({ path, scope = 'file' }: { path: string; scope?: 'file' | 'all' }) {
+    setRightPanelOpen(true);
+    setRightPanelState({
+      activeTab: 'diff',
+      diffFilePath: scope === 'all' ? undefined : path,
+      activeFilePath: path,
       activeBaseVersionId: undefined,
       activeTargetVersionId: undefined,
     });
@@ -1167,6 +1179,7 @@ export default function App() {
           onCreateSession={newSession}
           onReadArtifact={readArtifact}
           onArtifactAction={handleArtifactAction}
+          onOpenDiff={handleOpenDiff}
           onRegenerateRun={regenerateRun}
           onToggleMessageContextPin={toggleMessageContextPin}
           debugMode={settings.debugMode}
