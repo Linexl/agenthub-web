@@ -10,6 +10,7 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
   const containerRef = useRef<HTMLDivElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const successfulRenderKeyRef = useRef('');
+  const renderingRef = useRef(false);
   const [pptxBuffer, setPptxBuffer] = useState<ArrayBuffer | null>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [loading, setLoading] = useState(false);
@@ -21,6 +22,7 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
 
     function updateViewport() {
       if (!container) return;
+      if (renderingRef.current || successfulRenderKeyRef.current) return;
       const rect = container.getBoundingClientRect();
       setViewport((current) => {
         const width = Math.floor(rect.width);
@@ -46,6 +48,7 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
     const abortController = new AbortController();
 
     successfulRenderKeyRef.current = '';
+    renderingRef.current = false;
     setPptxBuffer(null);
     setLoading(true);
     setError('');
@@ -79,6 +82,7 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
     const renderKey = `${src}::${mode}::${viewport.width}`;
     if (successfulRenderKeyRef.current === renderKey && wrapper.childElementCount > 0) return undefined;
 
+    renderingRef.current = true;
     setLoading(true);
     setError('');
     wrapper.innerHTML = '';
@@ -91,26 +95,47 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
         previewer = pptxPreview.init(wrapperRef.current, { width, height: viewHeight, mode });
         return previewer.preview(pptxBuffer.slice(0)).then(() => {
           if (!cancelled) {
+            const rendered = normalizeRenderedPptx(wrapperRef.current);
+            if (!rendered) {
+              throw new Error('PPTX 已读取，但未生成可见幻灯片内容');
+            }
             successfulRenderKeyRef.current = renderKey;
-            normalizeRenderedPptx(wrapperRef.current);
           }
         });
       })
       .catch((renderError) => {
         if (cancelled) return;
-        successfulRenderKeyRef.current = '';
-        setError(renderError instanceof Error ? renderError.message : 'PPTX 预览失败');
+        renderFallbackPreview(pptxBuffer, wrapper, viewport.width)
+          .then((rendered) => {
+            if (cancelled) return;
+            if (rendered) {
+              successfulRenderKeyRef.current = renderKey;
+              setError('');
+              return;
+            }
+            successfulRenderKeyRef.current = '';
+            setError(renderError instanceof Error ? renderError.message : 'PPTX 预览失败');
+          })
+          .catch((fallbackError) => {
+            if (cancelled) return;
+            successfulRenderKeyRef.current = '';
+            setError(fallbackError instanceof Error ? fallbackError.message : 'PPTX 预览失败');
+          });
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          renderingRef.current = false;
+          setLoading(false);
+        }
       });
 
     return () => {
       cancelled = true;
+      renderingRef.current = false;
       previewer?.destroy();
       if (successfulRenderKeyRef.current !== renderKey) wrapper.innerHTML = '';
     };
-  }, [mode, pptxBuffer, src, viewport.height, viewport.width]);
+  }, [mode, pptxBuffer, src, viewport.width]);
 
   return (
     <div ref={containerRef} className="relative h-full w-full overflow-auto bg-white" style={{ height }}>
@@ -136,7 +161,7 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
 }
 
 function normalizeRenderedPptx(root: HTMLDivElement | null) {
-  if (!root) return;
+  if (!root) return false;
   const previewWrapper = root.querySelector<HTMLElement>('.pptx-preview-wrapper');
   if (previewWrapper) {
     previewWrapper.style.setProperty('background', '#fff', 'important');
@@ -146,4 +171,119 @@ function normalizeRenderedPptx(root: HTMLDivElement | null) {
   root.querySelectorAll<HTMLElement>('.pptx-preview-slide-wrapper').forEach((slide) => {
     slide.style.setProperty('box-shadow', '0 1px 4px rgba(15, 23, 42, 0.16)');
   });
+  return root.querySelectorAll('.pptx-preview-slide-wrapper').length > 0 && root.textContent?.trim();
+}
+
+async function renderFallbackPreview(buffer: ArrayBuffer, root: HTMLDivElement, width: number) {
+  const JSZip = (await import('jszip')).default;
+  const zip = await JSZip.loadAsync(buffer.slice(0));
+  const presentationXml = await zip.file('ppt/presentation.xml')?.async('text');
+  const slideSize = parseSlideSize(presentationXml || '');
+  const slidePaths = Object.keys(zip.files)
+    .filter((path) => /^ppt\/slides\/slide\d+\.xml$/i.test(path))
+    .sort((left, right) => slideNumber(left) - slideNumber(right));
+  if (!slidePaths.length) return false;
+
+  const scale = Math.max(320, width) / slideSize.width;
+  const slideWidth = Math.round(slideSize.width * scale);
+  const slideHeight = Math.round(slideSize.height * scale);
+  const wrapper = document.createElement('div');
+  wrapper.className = 'pptx-preview-wrapper pptx-preview-fallback';
+  wrapper.style.width = `${slideWidth}px`;
+  wrapper.style.minHeight = '100%';
+  wrapper.style.margin = '0 auto';
+  wrapper.style.background = '#fff';
+
+  for (const path of slidePaths) {
+    const xml = await zip.file(path)?.async('text');
+    if (!xml) continue;
+    const slide = document.createElement('div');
+    slide.className = 'pptx-preview-slide-wrapper';
+    slide.style.position = 'relative';
+    slide.style.width = `${slideWidth}px`;
+    slide.style.height = `${slideHeight}px`;
+    slide.style.margin = '0 auto 10px';
+    slide.style.overflow = 'hidden';
+    slide.style.background = '#fff';
+    slide.style.boxShadow = '0 1px 4px rgba(15, 23, 42, 0.16)';
+    slide.style.border = '1px solid rgba(148, 163, 184, 0.22)';
+    renderFallbackShapes(xml, slide, scale);
+    wrapper.append(slide);
+  }
+
+  root.innerHTML = '';
+  root.append(wrapper);
+  return Boolean(root.textContent?.trim());
+}
+
+function renderFallbackShapes(xml: string, slide: HTMLElement, scale: number) {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  doc.querySelectorAll('sp').forEach((shape) => {
+    const text = Array.from(shape.querySelectorAll('t')).map((node) => node.textContent || '').join('');
+    if (!text.trim()) return;
+    const off = shape.querySelector('xfrm > off');
+    const ext = shape.querySelector('xfrm > ext');
+    const element = document.createElement('div');
+    element.textContent = decodeXmlText(text);
+    element.style.position = 'absolute';
+    element.style.left = `${emuToPx(off?.getAttribute('x')) * scale}px`;
+    element.style.top = `${emuToPx(off?.getAttribute('y')) * scale}px`;
+    element.style.width = `${emuToPx(ext?.getAttribute('cx')) * scale}px`;
+    element.style.height = `${emuToPx(ext?.getAttribute('cy')) * scale}px`;
+    element.style.display = 'flex';
+    element.style.alignItems = verticalAlign(shape);
+    element.style.justifyContent = horizontalAlign(shape);
+    element.style.whiteSpace = 'pre-wrap';
+    element.style.overflow = 'hidden';
+    element.style.fontFamily = 'Arial, sans-serif';
+    element.style.fontSize = `${fontSize(shape) * scale}px`;
+    element.style.fontWeight = shape.querySelector('rPr[b="1"]') ? '700' : '400';
+    element.style.color = `#${shape.querySelector('srgbClr')?.getAttribute('val') || '111827'}`;
+    element.style.lineHeight = '1.2';
+    slide.append(element);
+  });
+}
+
+function parseSlideSize(xml: string) {
+  const size = new DOMParser().parseFromString(xml, 'application/xml').querySelector('sldSz');
+  return {
+    width: emuToPx(size?.getAttribute('cx')) || 960,
+    height: emuToPx(size?.getAttribute('cy')) || 540,
+  };
+}
+
+function slideNumber(path: string) {
+  return Number(path.match(/slide(\d+)\.xml/i)?.[1] || 0);
+}
+
+function emuToPx(value?: string | null) {
+  return Number(value || 0) / 9525;
+}
+
+function fontSize(shape: Element) {
+  const value = shape.querySelector('rPr[sz]')?.getAttribute('sz');
+  return Number(value || 1800) / 100;
+}
+
+function verticalAlign(shape: Element) {
+  const anchor = shape.querySelector('bodyPr')?.getAttribute('anchor');
+  if (anchor === 'ctr') return 'center';
+  if (anchor === 'b') return 'flex-end';
+  return 'flex-start';
+}
+
+function horizontalAlign(shape: Element) {
+  const align = shape.querySelector('pPr')?.getAttribute('algn');
+  if (align === 'ctr') return 'center';
+  if (align === 'r') return 'flex-end';
+  return 'flex-start';
+}
+
+function decodeXmlText(text: string) {
+  return text
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'");
 }
