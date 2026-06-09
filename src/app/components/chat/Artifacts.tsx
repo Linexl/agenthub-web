@@ -394,14 +394,17 @@ export function TurnDiffArtifactCard({
       </button>
       <div className="flex items-center justify-between gap-3 border-t border-border bg-muted/60 px-4 py-2.5">
         <span className="min-w-0 truncate text-xs text-muted-foreground">
-          {diffCard.summary.filesChanged} 个文件变更，+{diffCard.summary.additions} -{diffCard.summary.deletions}
+          {diffCard.summary.filesChanged} 个文件变更，
+          <span className="font-medium text-emerald-600">+{diffCard.summary.additions}</span>
+          {' '}
+          <span className="font-medium text-red-600">-{diffCard.summary.deletions}</span>
         </span>
         <button
           type="button"
           onClick={() => onOpenDiff(file.path, 'all')}
-          className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-blue-600 transition-colors hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-blue-600 transition-colors hover:text-blue-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          查看全部 Diff
+          查看全部 Diff →
         </button>
       </div>
     </div>
