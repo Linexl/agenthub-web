@@ -112,7 +112,8 @@ function normalizeAgents(value: unknown): AgentOption[] {
 
 function normalizeSelectedAgents(value: unknown) {
   if (!Array.isArray(value)) return [];
-  return value.map(readAgentId).filter((agentId) => AGENTS.some((agent) => agent.id === agentId));
+  const defaultAgentId = value.map(readAgentId).find((agentId) => AGENTS.some((agent) => agent.id === agentId));
+  return defaultAgentId ? [defaultAgentId] : [];
 }
 
 function normalizeBaseAgentId(value: unknown) {

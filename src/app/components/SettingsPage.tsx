@@ -1,5 +1,5 @@
 import { Archive, Brain, Check, RotateCcw, Settings, ShieldCheck, ShieldX, Sparkles, Trash2 } from 'lucide-react';
-import { AGENTS, DEFAULT_AGENT_ID } from '../agenthub';
+import { AGENTS, DEFAULT_AGENT_ID, getDefaultAgentId } from '../agenthub';
 import { formatConversationTime } from '../time';
 import type { ChatSession, SettingsState } from '../types';
 import {
@@ -27,6 +27,8 @@ export function SettingsPage({
   onRestoreSession,
   onDeleteSession,
 }: SettingsPageProps) {
+  const defaultAgentId = getDefaultAgentId(settings.selectedAgents);
+
   function setDefaultAgent(agentId: string) {
     onSettingsChange({ selectedAgents: [agentId || DEFAULT_AGENT_ID] });
   }
@@ -68,7 +70,7 @@ export function SettingsPage({
             </div>
             <div className="grid gap-2 sm:grid-cols-3">
               {AGENTS.map((agent) => {
-                const checked = settings.selectedAgents.includes(agent.id);
+                const checked = defaultAgentId === agent.id;
                 return (
                   <button
                     key={agent.id}

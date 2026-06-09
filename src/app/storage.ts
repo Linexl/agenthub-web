@@ -98,12 +98,12 @@ function normalizeChatUiState(value: unknown): ChatUiState {
 }
 
 function normalizeSettings(value: Partial<SettingsState> & { approveAll?: unknown; denyAll?: unknown; wsUrl?: unknown }): SettingsState {
-  const selectedAgents = Array.isArray(value.selectedAgents)
+  const selectedAgent = Array.isArray(value.selectedAgents)
     ? value.selectedAgents
         .filter((agent): agent is string => typeof agent === 'string' && agent.trim().length > 0)
         .map(normalizeAgentId)
-        .filter((agent) => AGENTS.some((baseAgent) => baseAgent.id === agent) || isCustomAgentId(agent))
-    : [];
+        .find((agent) => AGENTS.some((baseAgent) => baseAgent.id === agent) || isCustomAgentId(agent))
+    : undefined;
   const toolApprovalMode =
     value.toolApprovalMode === 'allow-all' || value.toolApprovalMode === 'deny-all'
       ? value.toolApprovalMode
@@ -121,7 +121,7 @@ function normalizeSettings(value: Partial<SettingsState> & { approveAll?: unknow
           ? value.wsUrl
           : defaultSettings.apiBaseUrl,
     ),
-    selectedAgents: selectedAgents.length > 0 ? selectedAgents : defaultSettings.selectedAgents,
+    selectedAgents: selectedAgent ? [selectedAgent] : defaultSettings.selectedAgents,
     toolApprovalMode,
     promptEnhancementsEnabled:
       typeof value.promptEnhancementsEnabled === 'boolean'

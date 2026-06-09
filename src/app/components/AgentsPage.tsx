@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
-import { AGENTS, createId } from '../agenthub';
+import { AGENTS, DEFAULT_AGENT_ID, createId, getDefaultAgentId } from '../agenthub';
 import type { AgentOption, CustomAgent, SettingsState } from '../types';
 import {
   CustomAgentAvatar,
@@ -90,7 +90,7 @@ export function AgentsPage({
   const selectedTools = selectedCustomAgent?.enabledTools || selectedBaseAgent.defaultTools || [];
   const selectedAgentId = selectedCustomAgent?.id || selectedBaseAgent.id;
 
-  const selectedAgentIds = useMemo(() => new Set(settings.selectedAgents), [settings.selectedAgents]);
+  const defaultAgentId = getDefaultAgentId(settings.selectedAgents);
   const customAgentsByBase = useMemo(() => {
     return customAgents.reduce<Record<string, CustomAgent[]>>((groups, agent) => {
       groups[agent.baseAgentId] = [...(groups[agent.baseAgentId] || []), agent];
@@ -98,8 +98,7 @@ export function AgentsPage({
     }, {});
   }, [customAgents]);
 
-  function updateSelectedAgents(agentId: string, enabled: boolean) {
-    if (!enabled) return;
+  function setDefaultAgent(agentId: string) {
     onSettingsChange({ selectedAgents: [agentId] });
   }
 
@@ -155,7 +154,9 @@ export function AgentsPage({
   function deleteCustomAgent(agentId: string) {
     const next = customAgents.filter((agent) => agent.id !== agentId);
     onCustomAgentsChange(next);
-    onSettingsChange({ selectedAgents: settings.selectedAgents.filter((id) => id !== agentId) });
+    if (defaultAgentId === agentId) {
+      onSettingsChange({ selectedAgents: [DEFAULT_AGENT_ID] });
+    }
     onSelectionChange(next[0] ? { type: 'custom', id: next[0].id } : { type: 'base', id: AGENTS[0].id });
   }
 
@@ -221,15 +222,15 @@ export function AgentsPage({
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => updateSelectedAgents(selectedAgentId, !selectedAgentIds.has(selectedAgentId))}
+                    onClick={() => setDefaultAgent(selectedAgentId)}
                     className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                      selectedAgentIds.has(selectedAgentId)
+                      defaultAgentId === selectedAgentId
                         ? 'bg-blue-50 text-blue-600'
                         : 'border border-border hover:bg-accent'
                     }`}
                   >
-                    {selectedAgentIds.has(selectedAgentId) ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-                    {selectedAgentIds.has(selectedAgentId) ? '默认 Agent' : '设为默认'}
+                    {defaultAgentId === selectedAgentId ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                    {defaultAgentId === selectedAgentId ? '默认 Agent' : '设为默认'}
                   </button>
                   {!selectedCustomAgent ? (
                     <button

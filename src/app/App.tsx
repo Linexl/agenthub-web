@@ -207,15 +207,18 @@ export default function App() {
   }, [settings.apiBaseUrl]);
 
   function updateSettings(patch: Partial<SettingsState>) {
-    if (patch.selectedAgents) {
-      const nextDefaultAgentId = getDefaultAgentId(patch.selectedAgents);
+    const normalizedPatch = patch.selectedAgents
+      ? { ...patch, selectedAgents: [getDefaultAgentId(patch.selectedAgents)] }
+      : patch;
+    if (normalizedPatch.selectedAgents) {
+      const nextDefaultAgentId = getDefaultAgentId(normalizedPatch.selectedAgents);
       setSessions((current) => current.map((session) =>
         shouldFollowGlobalDefaultAgent(session)
           ? applyDefaultAgentToEmptySession(session, nextDefaultAgentId)
           : session,
       ));
     }
-    setSettings((current) => ({ ...current, ...patch }));
+    setSettings((current) => ({ ...current, ...normalizedPatch }));
   }
 
   function toggleMessageContextPin(params: { conversationId: string; turnId: string; runId?: string }) {
