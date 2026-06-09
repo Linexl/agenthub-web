@@ -2,6 +2,7 @@ import { MessageSquareQuote, Bot, Terminal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { RefObject } from 'react';
 import { AGENTS } from '../../agenthub';
+import { formatElapsedTime } from '../../time';
 import type { ArtifactAction, ArtifactContent, ChatSession, CustomAgent, SettingsState } from '../../types';
 import type { ParsedArtifact } from './Artifacts';
 import { RunBlock, UserTurnBlock } from './ChatMessageBlocks';
@@ -149,7 +150,9 @@ export function ChatMessageList({
                       <div className="min-w-0 w-fit max-w-full">
                         <div className="mb-2 flex items-baseline gap-2">
                           <span className="text-base font-medium leading-none">AgentHub</span>
-                          <span className="text-xs leading-none text-muted-foreground">工作中</span>
+                          <span className="text-xs leading-none text-muted-foreground">
+                            工作中 · {formatElapsedTime(turn.createdAt, nowMs)}
+                          </span>
                         </div>
                         <div className="flex min-h-[2.75rem] w-fit items-center rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3">
                           <div className="flex items-center gap-1">

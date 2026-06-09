@@ -11,7 +11,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { AGENTS, ORCHESTRATOR_AGENT_ID, eventLabel, eventText, resolveAgentIdentity } from '../../agenthub';
-import { formatRelativeTime } from '../../time';
+import { formatElapsedTime, formatRelativeTime } from '../../time';
 import { BaseAgentLogo } from '../BaseAgentLogo';
 import { CustomAgentAvatar } from '../AgentAvatar';
 import { MarkdownMessage } from './MarkdownMessage';
@@ -533,7 +533,7 @@ export function RunBlock({
           <span className="text-base font-medium leading-none">{identity.name}</span>
           <span className="text-xs leading-none text-muted-foreground">
             {run.status === 'running' ? (
-              runStatusLabel(run.status)
+              <>{runStatusLabel(run.status)} · {formatElapsedTime(run.createdAt, nowMs)}</>
             ) : (
               <>
                 {runStatusLabel(run.status)} · <ToggleTime iso={run.updatedAt} nowMs={nowMs} />
