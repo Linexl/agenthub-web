@@ -14,7 +14,7 @@ export function DiffTab({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 px-4 pb-2 pt-1">
+      <div className="shrink-0 px-4 pb-1 pt-0">
         <div className="flex min-h-10 items-center gap-2">
           <span className="shrink-0 text-sm font-semibold">变更摘要</span>
           <span className="shrink-0 rounded-md bg-muted/60 px-2 py-1 text-xs text-muted-foreground">

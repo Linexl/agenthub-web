@@ -19,7 +19,7 @@ export function FilesTab({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 px-4 pb-2 pt-1">
+      <div className="shrink-0 px-4 pb-1 pt-0">
         <div className="flex min-h-10 min-w-0 items-center gap-2">
           <span className="shrink-0 text-sm font-semibold">文件变更</span>
           {summaryItems.length ? (
@@ -36,7 +36,7 @@ export function FilesTab({
           ) : null}
         </div>
       </div>
-      <div className="chat-scrollbar min-h-0 flex-1 overflow-auto px-4 pb-4 pt-1">
+      <div className="chat-scrollbar min-h-0 flex-1 overflow-auto px-4 pb-4 pt-0.5">
         {loading && !tree ? (
           <Empty text="正在加载文件树..." />
         ) : !tree || tree.tree.length === 0 ? (

@@ -107,7 +107,7 @@ export function EditTab({
 
   return (
     <div className="flex h-full flex-col bg-background">
-      <div className="flex h-14 shrink-0 items-center justify-between gap-3 px-4 pb-2 pt-1">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-3 px-4 pb-1 pt-0">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${icon.className}`}>
             <icon.Icon className="h-4 w-4" />

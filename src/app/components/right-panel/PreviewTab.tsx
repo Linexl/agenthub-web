@@ -38,7 +38,7 @@ export function PreviewTab({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-1">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-2 px-4 pb-1 pt-0">
         <div className="min-w-0 flex-1 rounded-md bg-muted/60 px-2 py-1 font-mono text-xs text-muted-foreground">
           <div className="truncate">{path}</div>
         </div>
