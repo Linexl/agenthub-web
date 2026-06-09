@@ -1,5 +1,5 @@
-import { FileText, RefreshCcw } from 'lucide-react';
-import type { WorkspaceTreeResponse } from '../../types';
+import { RefreshCcw } from 'lucide-react';
+import type { WorkspaceTreeNode, WorkspaceTreeResponse } from '../../types';
 import { WorkspaceTree } from './WorkspaceTree';
 
 export function FilesTab({
@@ -15,30 +15,17 @@ export function FilesTab({
   onPreviewFile: (path: string) => void;
   onDiffFile: (path: string) => void;
 }) {
-  const changedCount = tree?.summary.filesChanged || 0;
-  const additions = tree?.summary.additions || 0;
-  const deletions = tree?.summary.deletions || 0;
+  const summaryItems = tree ? formatFileChangeSummary(tree.tree) : [];
 
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 border-b border-border px-4 py-3">
+      <div className="shrink-0 px-4 py-3">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <FileText className="h-4 w-4 text-muted-foreground" />
-              <h3 className="text-sm font-semibold leading-none">Changed Files</h3>
-            </div>
-            <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              {tree ? (
-                <>
-                  <span>{changedCount} files modified</span>
-                  <span className="text-emerald-600">+{additions}</span>
-                  <span className="text-red-600">-{deletions}</span>
-                </>
-              ) : (
-                <span>当前版本相对上一版本</span>
-              )}
-            </div>
+            <h3 className="text-sm font-semibold leading-none">Changed Files</h3>
+            {summaryItems.length ? (
+              <div className="mt-1.5 text-xs text-muted-foreground">{summaryItems.join(',')}</div>
+            ) : null}
           </div>
           {loading ? (
             <RefreshCcw className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
@@ -65,4 +52,33 @@ export function FilesTab({
 
 function Empty({ text }: { text: string }) {
   return <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">{text}</div>;
+}
+
+function formatFileChangeSummary(nodes: WorkspaceTreeNode[]) {
+  const counts = countFileChanges(nodes);
+  const items = [];
+  if (counts.modified) items.push(`${counts.modified} 文件修改`);
+  if (counts.added) items.push(`${counts.added} 文件增加`);
+  if (counts.deleted) items.push(`${counts.deleted} 文件删除`);
+  return items;
+}
+
+function countFileChanges(nodes: WorkspaceTreeNode[]) {
+  return nodes.reduce(
+    (counts, node) => {
+      if (node.type === 'directory') {
+        const childCounts = countFileChanges(node.children || []);
+        counts.modified += childCounts.modified;
+        counts.added += childCounts.added;
+        counts.deleted += childCounts.deleted;
+        return counts;
+      }
+
+      if (node.deleted || node.change?.status === 'deleted') counts.deleted += 1;
+      else if (node.change?.status === 'added') counts.added += 1;
+      else if (node.change?.status === 'modified' || node.change?.status === 'renamed') counts.modified += 1;
+      return counts;
+    },
+    { modified: 0, added: 0, deleted: 0 },
+  );
 }

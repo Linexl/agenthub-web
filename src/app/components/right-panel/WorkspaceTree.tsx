@@ -67,7 +67,6 @@ function TreeNode({
             <Folder className="h-4 w-4 shrink-0 text-muted-foreground" />
           )}
           <span className="min-w-0 flex-1 truncate text-sm">{node.name}</span>
-          <ChangeBadge change={change} compact />
         </button>
         {open && node.children?.length ? (
           <div className="space-y-1">
@@ -102,7 +101,6 @@ function TreeNode({
       >
         {node.name}
       </button>
-      <ChangeBadge change={change} deleted={node.deleted} />
       <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/tree:opacity-100">
         <IconButton title="打开编辑" disabled={node.deleted || !node.editable} onClick={() => onOpenFile(node.path)}>
           <Code2 className="h-3.5 w-3.5" />
@@ -114,6 +112,7 @@ function TreeNode({
           <Eye className="h-3.5 w-3.5" />
         </IconButton>
       </div>
+      <ChangeBadge change={change} deleted={node.deleted} />
     </div>
   );
 }
