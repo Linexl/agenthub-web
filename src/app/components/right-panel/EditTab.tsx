@@ -48,7 +48,9 @@ export function EditTab({
   const highlightedHtml = useMemo(() => highlightCode(editor.content, language), [editor.content, language]);
   const lineCount = Math.max(1, editor.content.split(/\r\n|\r|\n/).length);
   const lineNumbers = useMemo(() => Array.from({ length: lineCount }, (_, index) => index + 1), [lineCount]);
-  const gutterWidth = `${String(lineCount).length + 2}ch`;
+  const lineNumberDigits = String(lineCount).length;
+  const gutterWidth = `${lineNumberDigits + 2}ch`;
+  const lineNumberWidth = `${lineNumberDigits}ch`;
   const highlightRef = useRef<HTMLPreElement | null>(null);
   const gutterScrollRef = useRef<HTMLDivElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -141,12 +143,14 @@ export function EditTab({
         <div className="flex h-full min-h-0 overflow-hidden rounded-lg border border-slate-800 bg-[#0d1117] font-mono text-[12px] shadow-sm">
           <div
             ref={gutterScrollRef}
-            className="code-editor-scrollbar shrink-0 overflow-hidden border-r border-slate-800/90 bg-[#111827] py-4 text-right text-slate-600"
+            className="code-editor-scrollbar shrink-0 overflow-hidden border-r border-slate-800/90 bg-[#111827] py-4 text-slate-600"
             style={{ width: gutterWidth }}
           >
             {lineNumbers.map((line) => (
-              <div key={line} className="h-[1.55rem] px-3 leading-[1.55rem]">
-                {line}
+              <div key={line} className="flex h-[1.55rem] justify-center leading-[1.55rem]">
+                <span className="text-right" style={{ width: lineNumberWidth }}>
+                  {line}
+                </span>
               </div>
             ))}
           </div>
