@@ -475,8 +475,12 @@ export function RunBlock({
   const errorEvent = importantEvents.find((event) => event.type === 'error');
   const errorText = errorEvent ? eventText(errorEvent) : '';
   const parsedArtifactResult = useMemo(() => parseArtifactsFromText(run.content), [run.content]);
+  const artifactBlocks = parsedArtifactResult.blocks;
+  const hasArtifactBlocks = artifactBlocks.some((block) => block.type === 'artifact');
   const displayContent =
-    parsedArtifactResult.content || errorText || (run.status === 'running' ? '' : '没有文本输出。');
+    hasArtifactBlocks
+      ? errorText
+      : parsedArtifactResult.content || errorText || (run.status === 'running' ? '' : '没有文本输出。');
   const identity = resolveRunAgentIdentity({ agent: run.agent, backendPrompt, customAgents });
   const isOrchestratorRun = run.agent === ORCHESTRATOR_AGENT_ID || identity.name === 'Orchestrator';
   const promptSnapshot = findRunPromptSnapshot(run, backendPrompt);
@@ -543,7 +547,8 @@ export function RunBlock({
         </div>
         {debugMode && promptSnapshot ? <RunPromptDebugBlock snapshot={promptSnapshot} /> : null}
         <div className="space-y-2">
-          <div className="w-fit max-w-full">
+          {hasThought || displayContent || run.status === 'running' || (debugMode && importantEvents.length > 0) ? (
+            <div className="w-fit max-w-full">
             <div className="group/message relative pb-8">
               <div
                 className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card"
@@ -596,7 +601,32 @@ export function RunBlock({
               ) : null}
             </div>
           </div>
-          {artifacts.length > 0 ? (
+          ) : null}
+          {hasArtifactBlocks ? (
+            <div className="space-y-2">
+              {artifactBlocks.map((block, index) => (
+                block.type === 'text' ? (
+                  <div key={`text-${index}`} className="w-fit max-w-full">
+                    <div
+                      className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card"
+                      data-quotable-message="true"
+                      data-quote-source={messageLabel || identity.name}
+                    >
+                      <MarkdownMessage content={block.content} />
+                    </div>
+                  </div>
+                ) : (
+                  <ArtifactMessageBubble
+                    key={`${block.artifact.id}-${index}`}
+                    artifacts={[block.artifact]}
+                    conversationId={conversationId}
+                    onReadArtifact={onReadArtifact}
+                    onArtifactAction={onArtifactAction}
+                  />
+                )
+              ))}
+            </div>
+          ) : artifacts.length > 0 ? (
             <ArtifactMessageBubble
               artifacts={artifacts}
               conversationId={conversationId}

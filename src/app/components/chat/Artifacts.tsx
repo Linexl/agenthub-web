@@ -23,6 +23,10 @@ export type ParsedArtifact = {
   description?: string;
 };
 
+export type ParsedArtifactBlock =
+  | { type: 'text'; content: string }
+  | { type: 'artifact'; artifact: ParsedArtifact };
+
 const artifactTypeMeta: Record<ParsedArtifactType, {
   label: string;
   description: string;
@@ -473,33 +477,75 @@ export function ArtifactPreviewModal({
   );
 }
 
-export function parseArtifactsFromText(content: string): { content: string; artifacts: ParsedArtifact[] } {
-  if (!content.trim()) return { content, artifacts: [] };
+export function parseArtifactsFromText(content: string): {
+  content: string;
+  artifacts: ParsedArtifact[];
+  blocks: ParsedArtifactBlock[];
+} {
+  if (!content.trim()) return { content, artifacts: [], blocks: [] };
 
   const artifacts = new Map<string, ParsedArtifact>();
-  const artifactLinePattern = /^\s*(?:[-*]\s*)?已生成产物\s*[:：]\s*(.+?)\s*$/gim;
-  const cleanedContent = content.replace(artifactLinePattern, (_line, rawPath: string) => {
+  const blocks: ParsedArtifactBlock[] = [];
+  const artifactPattern = /(?:^|\n)[ \t]*(?:[-*]\s*)?已生成产物\s*[:：]\s*([^\s，。,;；!！?？)\]}>]+?\.(?:html?|md|markdown)(?:[?#][^\s，。,;；!！?？)\]}>]+)?)|已生成产物\s*[:：]\s*([^\s，。,;；!！?？)\]}>]+?\.(?:html?|md|markdown)(?:[?#][^\s，。,;；!！?？)\]}>]+)?)/gi;
+  const cleanedParts: string[] = [];
+  let cursor = 0;
+
+  for (const match of content.matchAll(artifactPattern)) {
+    const index = match.index ?? 0;
+    const rawPath = match[1] || match[2] || '';
     const path = normalizeArtifactPath(rawPath);
-    addParsedArtifact(artifacts, path);
-    return '';
-  });
+    const artifact = createParsedArtifact(path);
+
+    const textBefore = content.slice(cursor, index);
+    appendTextBlock(blocks, cleanedParts, textBefore);
+
+    if (artifact) {
+      artifacts.set(artifact.path, artifact);
+      blocks.push({ type: 'artifact', artifact });
+    }
+    cursor = index + match[0].length;
+  }
+
+  appendTextBlock(blocks, cleanedParts, content.slice(cursor));
+  const dedupedBlocks = dedupeArtifactBlocks(blocks);
 
   return {
-    content: cleanedContent.replace(/\n{3,}/g, '\n\n').trim(),
+    content: cleanedParts.join('\n\n').replace(/\n{3,}/g, '\n\n').trim(),
     artifacts: Array.from(artifacts.values()).slice(0, 6),
+    blocks: dedupedBlocks,
   };
 }
 
-function addParsedArtifact(artifacts: Map<string, ParsedArtifact>, path: string) {
-  if (!path || artifacts.has(path)) return;
+function createParsedArtifact(path: string): ParsedArtifact | null {
   const type = artifactTypeFromPath(path);
-  if (!type) return;
-  artifacts.set(path, {
+  if (!path || !type) return null;
+  return {
     id: `${type}:${path}`,
     type,
     title: titleFromArtifactPath(path),
     path,
+  };
+}
+
+function appendTextBlock(blocks: ParsedArtifactBlock[], cleanedParts: string[], text: string) {
+  const content = normalizeArtifactText(text);
+  if (!content) return;
+  blocks.push({ type: 'text', content });
+  cleanedParts.push(content);
+}
+
+function dedupeArtifactBlocks(blocks: ParsedArtifactBlock[]) {
+  const seen = new Set<string>();
+  return blocks.filter((block) => {
+    if (block.type !== 'artifact') return true;
+    if (seen.has(block.artifact.path)) return false;
+    seen.add(block.artifact.path);
+    return true;
   });
+}
+
+function normalizeArtifactText(text: string) {
+  return text.replace(/\n{3,}/g, '\n\n').trim();
 }
 
 function normalizeArtifactPath(path?: string) {
