@@ -14,11 +14,20 @@ export function DiffTab({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 border-b border-border px-4 py-3">
-        <div className="text-sm font-semibold">变更摘要</div>
-        <div className="mt-1 text-xs text-muted-foreground">
-          {diff.summary.filesChanged} 个文件，+{diff.summary.additions} -{diff.summary.deletions}
-          {activeFilePath ? ` · ${activeFilePath}` : ''}
+      <div className="shrink-0 px-4 pb-2 pt-1">
+        <div className="flex min-h-10 items-center gap-2">
+          <span className="shrink-0 text-sm font-semibold">变更摘要</span>
+          <span className="shrink-0 rounded-md bg-muted/60 px-2 py-1 text-xs text-muted-foreground">
+            {diff.summary.filesChanged} 个文件
+          </span>
+          <span className="shrink-0 rounded-md bg-blue-100 px-2 py-1 text-xs text-blue-600">
+            +{diff.summary.additions} -{diff.summary.deletions}
+          </span>
+          {activeFilePath ? (
+            <span className="min-w-0 truncate rounded-md bg-muted/60 px-2 py-1 font-mono text-xs text-muted-foreground">
+              {activeFilePath}
+            </span>
+          ) : null}
         </div>
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-[180px_minmax(0,1fr)]">

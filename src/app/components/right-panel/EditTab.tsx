@@ -107,22 +107,26 @@ export function EditTab({
 
   return (
     <div className="flex h-full flex-col bg-background">
-      <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${icon.className}`}>
+      <div className="flex h-14 shrink-0 items-center justify-between gap-3 px-4 pb-2 pt-1">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${icon.className}`}>
             <icon.Icon className="h-4 w-4" />
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-semibold">{editor.file.name}</div>
-            <div className="truncate font-mono text-[11px] text-muted-foreground">{directoryPath}</div>
+            <div className="mt-0.5 truncate rounded-md bg-muted/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
+              {directoryPath}
+            </div>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {editor.dirty ? <span className="text-xs text-amber-600">未保存</span> : null}
+          {editor.dirty ? (
+            <span className="rounded-md bg-amber-100 px-2 py-1 text-xs text-amber-700">未保存</span>
+          ) : null}
           <button
             type="button"
             onClick={() => setFullscreenOpen(true)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             title="全屏编辑"
             aria-label="全屏编辑"
           >
@@ -132,7 +136,7 @@ export function EditTab({
             type="button"
             disabled={!editor.dirty || editor.saving}
             onClick={() => onSave()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Save className="h-3.5 w-3.5" />
             {editor.saving ? '保存中' : '保存'}

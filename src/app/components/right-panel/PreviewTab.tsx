@@ -38,13 +38,15 @@ export function PreviewTab({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-        <div className="min-w-0 truncate font-mono text-xs text-muted-foreground">{path}</div>
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-1">
+        <div className="min-w-0 flex-1 rounded-md bg-muted/60 px-2 py-1 font-mono text-xs text-muted-foreground">
+          <div className="truncate">{path}</div>
+        </div>
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => void navigator.clipboard.writeText(path)}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             title="复制路径"
             aria-label="复制路径"
           >
@@ -53,7 +55,7 @@ export function PreviewTab({
           <button
             type="button"
             onClick={load}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             title="刷新预览"
             aria-label="刷新预览"
           >
@@ -63,7 +65,7 @@ export function PreviewTab({
             type="button"
             disabled={!file}
             onClick={() => openPreviewWindow(file, previewType)}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
+            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
             title="打开外部窗口"
             aria-label="打开外部窗口"
           >
