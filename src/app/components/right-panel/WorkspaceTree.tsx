@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronRight, Code2, Eye, FileText, GitCompare, Folder, FolderOpen } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import type { WorkspaceTreeNode } from '../../types';
+import type { WorkspaceNodeChange, WorkspaceTreeNode } from '../../types';
 
 export function WorkspaceTree({
   nodes,
@@ -15,7 +15,7 @@ export function WorkspaceTree({
   onDiffFile: (path: string) => void;
 }) {
   return (
-    <div className="space-y-0.5">
+    <div className="space-y-1">
       {nodes.map((node) => (
         <TreeNode
           key={node.path}
@@ -45,7 +45,7 @@ function TreeNode({
 }) {
   const [open, setOpen] = useState(depth < 2);
   const change = node.change;
-  const paddingLeft = 8 + depth * 16;
+  const paddingLeft = 8 + depth * 18;
 
   if (node.type === 'directory') {
     return (
@@ -53,16 +53,24 @@ function TreeNode({
         <button
           type="button"
           onClick={() => setOpen((current) => !current)}
-          className="flex h-8 w-full min-w-0 items-center gap-1.5 rounded-md pr-2 text-left text-sm hover:bg-accent"
+          className="flex h-8 w-full min-w-0 items-center gap-2 rounded-lg pr-2 text-left transition-colors hover:bg-accent"
           style={{ paddingLeft }}
         >
-          {open ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
-          {open ? <FolderOpen className="h-4 w-4 shrink-0 text-amber-600" /> : <Folder className="h-4 w-4 shrink-0 text-amber-600" />}
-          <span className="min-w-0 flex-1 truncate">{node.name}</span>
-          <ChangePill additions={change?.additions || 0} deletions={change?.deletions || 0} />
+          {open ? (
+            <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+          ) : (
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          )}
+          {open ? (
+            <FolderOpen className="h-4 w-4 shrink-0 text-muted-foreground" />
+          ) : (
+            <Folder className="h-4 w-4 shrink-0 text-muted-foreground" />
+          )}
+          <span className="min-w-0 flex-1 truncate text-sm">{node.name}</span>
+          <ChangeBadge change={change} compact />
         </button>
         {open && node.children?.length ? (
-          <div>
+          <div className="space-y-1">
             {node.children.map((child) => (
               <TreeNode
                 key={child.path}
@@ -81,7 +89,7 @@ function TreeNode({
 
   return (
     <div
-      className={`group/tree flex min-h-8 min-w-0 items-center gap-1.5 rounded-md pr-2 text-sm hover:bg-accent ${node.deleted ? 'opacity-70' : ''}`}
+      className={`group/tree flex min-h-8 min-w-0 items-center gap-2 rounded-lg pr-2 transition-colors hover:bg-accent ${node.deleted ? 'opacity-70' : ''}`}
       style={{ paddingLeft: paddingLeft + 20 }}
     >
       <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -94,7 +102,7 @@ function TreeNode({
       >
         {node.name}
       </button>
-      <ChangePill additions={change?.additions || 0} deletions={change?.deletions || 0} />
+      <ChangeBadge change={change} deleted={node.deleted} />
       <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/tree:opacity-100">
         <IconButton title="打开编辑" disabled={node.deleted || !node.editable} onClick={() => onOpenFile(node.path)}>
           <Code2 className="h-3.5 w-3.5" />
@@ -126,7 +134,7 @@ function IconButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground hover:bg-background hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+      className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
       title={title}
       aria-label={title}
     >
@@ -135,13 +143,50 @@ function IconButton({
   );
 }
 
-function ChangePill({ additions, deletions }: { additions: number; deletions: number }) {
-  if (!additions && !deletions) return <span className="w-12 shrink-0 text-right text-[11px] text-muted-foreground"> </span>;
+function ChangeBadge({
+  change,
+  deleted,
+  compact,
+}: {
+  change?: WorkspaceNodeChange;
+  deleted?: boolean;
+  compact?: boolean;
+}) {
+  const additions = change?.additions || 0;
+  const deletions = change?.deletions || 0;
+  if (!change && !deleted && !additions && !deletions) {
+    return <span className={compact ? 'w-10 shrink-0' : 'w-[4.75rem] shrink-0'} />;
+  }
+
+  const label = formatChangeLabel(change, deleted, compact);
+  const tone = getChangeTone(change, deleted);
+
   return (
-    <span className="w-12 shrink-0 text-right font-mono text-[11px]">
-      <span className="text-emerald-600">+{additions}</span>
-      <span className="text-muted-foreground"> </span>
-      <span className="text-red-600">-{deletions}</span>
+    <span
+      className={`shrink-0 rounded px-1.5 py-0.5 text-xs leading-none ${compact ? 'max-w-16' : 'max-w-[5.75rem]'} ${tone}`}
+      title={label}
+    >
+      <span className="block truncate">{label}</span>
     </span>
   );
+}
+
+function formatChangeLabel(change?: WorkspaceNodeChange, deleted?: boolean, compact?: boolean) {
+  if (deleted || change?.status === 'deleted') return 'deleted';
+  if (change?.status === 'added' && change.additions && !change.deletions) return `+${change.additions}`;
+  if (!change) return '';
+  if (compact) {
+    const total = change.additions + change.deletions;
+    return total ? `${total}` : change.status;
+  }
+  if (change.additions || change.deletions) return `+${change.additions} -${change.deletions}`;
+  return change.status;
+}
+
+function getChangeTone(change?: WorkspaceNodeChange, deleted?: boolean) {
+  if (deleted || change?.status === 'deleted') return 'bg-red-100 text-red-600';
+  if (change?.status === 'added') return 'bg-green-100 text-green-600';
+  if (change?.status === 'renamed') return 'bg-violet-100 text-violet-600';
+  if (change?.status === 'modified' || change?.additions || change?.deletions) return 'bg-blue-100 text-blue-600';
+  return 'bg-muted text-muted-foreground';
 }
