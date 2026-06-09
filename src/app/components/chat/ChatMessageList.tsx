@@ -48,6 +48,7 @@ export function ChatMessageList({
   onAddQuote: (quote: Omit<QuoteDraft, 'id'>) => void;
 }) {
   const [quoteSelection, setQuoteSelection] = useState<QuoteSelection | null>(null);
+  const showNewConversationWelcome = Boolean(session && session.turns.length === 0);
 
   useEffect(() => {
     function updateQuoteSelection() {
@@ -114,12 +115,18 @@ export function ChatMessageList({
       onScroll={onScroll}
       className="chat-scrollbar min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable]"
     >
-      <div className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6">
+      <div
+        className={
+          showNewConversationWelcome
+            ? 'mx-auto flex h-full max-w-5xl items-center px-4 py-3 sm:px-6'
+            : 'mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6'
+        }
+      >
         {!session ? (
           <div className="rounded-2xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
             请先创建会话，以启动本地 AgentHub 工作区。
           </div>
-        ) : session.turns.length === 0 ? (
+        ) : showNewConversationWelcome ? (
           <NewConversationWelcome customAgents={customAgents} />
         ) : (
           session.turns.map((turn) => {
@@ -219,21 +226,20 @@ function NewConversationWelcome({ customAgents }: { customAgents: CustomAgent[] 
   const availableAgentCount = baseAgents.length + customAgents.length;
 
   return (
-    <div className="flex min-h-[calc(100vh-13rem)] items-center justify-center px-0 py-8 sm:px-4">
-      <section className="w-full max-w-5xl text-center">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">AgentHub</p>
-        <h1 className="mx-auto mt-3 max-w-3xl text-3xl font-semibold leading-tight text-foreground sm:text-4xl">
+    <div className="flex w-full items-center justify-center">
+      <section className="w-full text-center">
+        <h1 className="mx-auto max-w-3xl text-2xl font-semibold leading-tight text-foreground sm:text-3xl">
           在 AgentHub 中与 {availableAgentCount} 种智能体进行协作
         </h1>
-        <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
+        <p className="mx-auto mt-3 max-w-none text-xs leading-5 text-muted-foreground xl:whitespace-nowrap">
           选择合适的 Agent 处理代码、文档、研究和自动化任务，也可以在输入框中使用 @ 同时邀请多个 Agent 进入同一轮协作。
         </p>
 
-        <div className="mt-8 grid grid-cols-1 gap-3 text-left sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-6 grid grid-cols-1 gap-3 text-left sm:grid-cols-2 lg:grid-cols-4">
           {baseAgents.map((agent) => (
             <div
               key={agent.id}
-              className="flex min-h-[8.5rem] flex-col rounded-xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-blue-200 hover:bg-accent/50"
+              className="flex min-h-[7.25rem] flex-col rounded-xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-blue-200 hover:bg-accent/50"
             >
               <div className="flex items-center gap-3">
                 <BaseAgentLogo agentId={agent.id} className="h-10 w-10 rounded-xl" />
@@ -248,7 +254,7 @@ function NewConversationWelcome({ customAgents }: { customAgents: CustomAgent[] 
           {customAgents.map((agent) => (
             <div
               key={agent.id}
-              className="flex min-h-[8.5rem] flex-col rounded-xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-blue-200 hover:bg-accent/50"
+              className="flex min-h-[7.25rem] flex-col rounded-xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-blue-200 hover:bg-accent/50"
             >
               <div className="flex items-center gap-3">
                 <CustomAgentAvatar agent={agent} className="h-10 w-10 rounded-xl" iconClassName="h-5 w-5 text-white" />
