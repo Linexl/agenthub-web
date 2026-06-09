@@ -48,6 +48,7 @@ export function EditTab({
   const highlightedHtml = useMemo(() => highlightCode(editor.content, language), [editor.content, language]);
   const lineCount = Math.max(1, editor.content.split(/\r\n|\r|\n/).length);
   const lineNumbers = useMemo(() => Array.from({ length: lineCount }, (_, index) => index + 1), [lineCount]);
+  const gutterWidth = `${Math.max(2.25, String(lineCount).length * 0.62 + 1.5)}rem`;
   const highlightRef = useRef<HTMLPreElement | null>(null);
   const gutterScrollRef = useRef<HTMLDivElement | null>(null);
 
@@ -99,7 +100,8 @@ export function EditTab({
         <div className="flex h-full min-h-0 overflow-hidden rounded-lg border border-slate-800 bg-[#0d1117] font-mono text-[12px] shadow-sm">
           <div
             ref={gutterScrollRef}
-            className="code-editor-scrollbar w-12 shrink-0 overflow-hidden border-r border-slate-800/90 bg-[#111827] py-4 text-right text-slate-600"
+            className="code-editor-scrollbar shrink-0 overflow-hidden border-r border-slate-800/90 bg-[#111827] py-4 text-right text-slate-600"
+            style={{ width: gutterWidth }}
           >
             {lineNumbers.map((line) => (
               <div key={line} className="h-[1.55rem] px-3 leading-[1.55rem]">
@@ -165,11 +167,11 @@ function languageFromPath(path?: string) {
 }
 
 function parentPath(path?: string) {
-  if (!path) return '当前目录';
+  if (!path) return '/';
   const normalized = path.replace(/\\/g, '/');
   const index = normalized.lastIndexOf('/');
-  if (index <= 0) return '当前目录';
-  return normalized.slice(0, index);
+  if (index <= 0) return '/';
+  return `/${normalized.slice(0, index).replace(/^\/+/, '')}`;
 }
 
 function iconForLanguage(language: string) {
