@@ -44,7 +44,10 @@ export function nowIso() {
 }
 
 export function deriveTitle(prompt: string) {
-  const normalized = prompt.trim().replace(/\s+/g, ' ');
+  const normalized = prompt
+    .replace(/(^|\s)@[^\s@]+/g, '$1')
+    .trim()
+    .replace(/\s+/g, ' ');
   return normalized || '新会话';
 }
 
