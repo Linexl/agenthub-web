@@ -845,19 +845,33 @@ export default function App() {
     );
   }
 
+  function userIsReadingConversation(conversationId: string) {
+    return (
+      mainViewRef.current === 'chat' &&
+      activeSessionIdRef.current === conversationId &&
+      document.hasFocus()
+    );
+  }
+
   function appendOrchestratorDisplay(
     conversationId: string,
     turnId: string,
     displayMessage: string,
     dispatches: OrchestratorDispatch[],
   ) {
-    setSessions((current) =>
-      current.map((session) =>
-        session.id === conversationId
-          ? updateOrchestratorTurn(session, turnId, displayMessage, dispatches)
-          : session,
-      ),
-    );
+    setSessions((current) => {
+      const next = current.map((session) => {
+        if (session.id !== conversationId) return session;
+        const updatedSession = updateOrchestratorTurn(session, turnId, displayMessage, dispatches);
+        if (userIsReadingConversation(conversationId)) return { ...updatedSession, unreadCount: 0 };
+        return {
+          ...updatedSession,
+          unreadCount: (updatedSession.unreadCount || 0) + 1,
+        };
+      });
+      sessionsRef.current = next;
+      return next;
+    });
   }
 
   async function requestWorkspaceFiles(conversationId?: string) {
@@ -962,11 +976,8 @@ export default function App() {
         if (session.id !== event.conversationId) return session;
         const updatedSession = applyEventToSession(session, event);
         if (event.type !== 'done') return updatedSession;
-        const userIsReadingSession =
-          mainViewRef.current === 'chat' &&
-          activeSessionIdRef.current === event.conversationId &&
-          document.hasFocus();
-        if (userIsReadingSession) return { ...updatedSession, unreadCount: 0 };
+        if (!eventCreatesVisibleUnread(updatedSession, event)) return updatedSession;
+        if (userIsReadingConversation(event.conversationId)) return { ...updatedSession, unreadCount: 0 };
         return {
           ...updatedSession,
           unreadCount: (updatedSession.unreadCount || 0) + 1,
@@ -1091,6 +1102,15 @@ function applyEventToSession(session: ChatSession, event: ProxyEvent): ChatSessi
     turns,
     updatedAt: now,
   };
+}
+
+function eventCreatesVisibleUnread(session: ChatSession, event: ProxyEvent) {
+  const turn = event.turnId ? session.turns.find((item) => item.id === event.turnId) : undefined;
+  if (!turn) return true;
+  if (turn.kind === 'orchestrator') return Boolean(turn.userMessage.trim() || turn.dispatches?.length);
+  if (turn.kind === 'system') return Boolean(turn.userMessage.trim());
+  if (turn.targetAgentIds?.length === 0) return Boolean(turn.userMessage.trim() || turn.attachments?.length);
+  return true;
 }
 
 function isArtifactContent(value: unknown): value is ArtifactContent {
