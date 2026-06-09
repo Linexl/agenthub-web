@@ -78,7 +78,7 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
     () => settings.debugMode ? [...baseTabs, ...debugTabs] : baseTabs,
     [settings.debugMode],
   );
-  const panelWidth = 50 + visibleTabs.length * 100;
+  const panelWidth = visibleTabs.length * 80;
 
   const previewPath = state.previewFilePath || '';
   const diffPath = state.diffFilePath || '';
