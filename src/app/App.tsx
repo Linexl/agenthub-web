@@ -521,6 +521,9 @@ export default function App() {
       : explicitMentionedAgentIds.length > 0
         ? explicitMentionedAgentIds
         : [defaultAgentId];
+    const routeInitialMultiMentionToOrchestrator = Boolean(
+      targetSession.id === DRAFT_SESSION_ID && explicitMentionedAgentIds.length > 1,
+    );
 
     if (targetSession.id === DRAFT_SESSION_ID) {
       try {
@@ -537,7 +540,7 @@ export default function App() {
           defaultAgentId,
           introducedAgentIds: [defaultAgentId],
         };
-        setSessions((current) => dedupeSessions([targetSession, ...current.filter((item) => item.id !== targetSession.id)]));
+        updateSessions((current) => dedupeSessions([targetSession, ...current.filter((item) => item.id !== targetSession.id)]));
         resetRightPanelForSession();
         setActiveSessionId(targetSession.id);
       } catch (error) {
@@ -551,6 +554,31 @@ export default function App() {
       ...targetAgentIds,
     ]);
     const isGroupMode = Boolean(targetSession.isGroupMode || nextIntroducedAgentIds.length > 1 || explicitMentionedAgentIds.length > 1);
+    if (routeInitialMultiMentionToOrchestrator) {
+      updateSessions((current) => current.map((item) =>
+        item.id === targetSession.id
+          ? appendUserTurn(clearSessionDiffCards(item), trimmed, [], turnId, updatedAt, {
+              agents: [],
+              prompt: trimmed,
+              userPrompt: trimmed,
+              attachments,
+              agentSnapshots: [],
+            }, attachments, {
+              mentionedAgentIds: explicitMentionedAgentIds,
+              targetAgentIds: [],
+              defaultAgentId,
+              introducedAgentIds: nextIntroducedAgentIds,
+              isGroupMode,
+              kind: 'user',
+              originTurnId: turnId,
+              dispatchRound: 0,
+            })
+          : item,
+      ));
+      void runOrchestrator(targetSession.id, turnId);
+      return;
+    }
+
     if (groupModeWithoutMention) {
       updateSessions((current) => current.map((item) =>
         item.id === targetSession.id
