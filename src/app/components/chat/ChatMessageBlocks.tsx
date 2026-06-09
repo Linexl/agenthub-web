@@ -481,6 +481,8 @@ export function RunBlock({
     hasArtifactBlocks
       ? errorText
       : parsedArtifactResult.content || errorText || (run.status === 'running' ? '' : '没有文本输出。');
+  const showTypingInMainBubble = run.status === 'running' && !hasArtifactBlocks;
+  const showTypingAfterArtifactBlocks = run.status === 'running' && hasArtifactBlocks;
   const identity = resolveRunAgentIdentity({ agent: run.agent, backendPrompt, customAgents });
   const isOrchestratorRun = run.agent === ORCHESTRATOR_AGENT_ID || identity.name === 'Orchestrator';
   const promptSnapshot = findRunPromptSnapshot(run, backendPrompt);
@@ -547,7 +549,7 @@ export function RunBlock({
         </div>
         {debugMode && promptSnapshot ? <RunPromptDebugBlock snapshot={promptSnapshot} /> : null}
         <div className="space-y-2">
-          {hasThought || displayContent || run.status === 'running' || (debugMode && importantEvents.length > 0) ? (
+          {hasThought || displayContent || showTypingInMainBubble || (debugMode && importantEvents.length > 0) ? (
             <div className="w-fit max-w-full">
             <div className="group/message relative pb-8">
               <div
@@ -576,7 +578,7 @@ export function RunBlock({
             ) : null}
 
             {displayContent ? <MarkdownMessage content={displayContent} /> : null}
-            {run.status === 'running' ? <TypingDots /> : null}
+            {showTypingInMainBubble ? <TypingDots /> : null}
 
             {debugMode && importantEvents.length > 0 ? (
               <div className="space-y-1 border-t border-border bg-muted px-3 py-2">
@@ -625,6 +627,11 @@ export function RunBlock({
                   />
                 )
               ))}
+              {showTypingAfterArtifactBlocks ? (
+                <div className="w-fit max-w-full overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card">
+                  <TypingDots />
+                </div>
+              ) : null}
             </div>
           ) : artifacts.length > 0 ? (
             <ArtifactMessageBubble
