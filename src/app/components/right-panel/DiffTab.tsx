@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Maximize2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkspaceDiffFile, WorkspaceDiffResponse } from '../../types';
+import { FullscreenCodeModal } from './FullscreenCodeModal';
 
 export function DiffTab({
   diff,
@@ -15,12 +17,21 @@ export function DiffTab({
     return diff.files.find((file) => file.path === activeFilePath)?.path || diff.files[0].path;
   }, [activeFilePath, diff]);
   const [selectedFilePath, setSelectedFilePath] = useState(initialSelectedPath);
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
   useEffect(() => {
     setSelectedFilePath(initialSelectedPath);
   }, [initialSelectedPath]);
 
   const selectedFile = diff?.files.find((file) => file.path === selectedFilePath) || diff?.files[0];
+  const fullscreenSrcDoc = useMemo(
+    () => fullscreenDiffHtml({
+      content: selectedFile?.binary ? '二进制文件已变更。' : selectedFile?.diff || '',
+      path: selectedFile?.path || '',
+    }),
+    [selectedFile],
+  );
 
   if (loading) return <Empty text="正在加载 Diff..." />;
   if (!diff) return <Empty text="暂无 Diff 数据" />;
@@ -28,19 +39,31 @@ export function DiffTab({
   return (
     <div className="flex h-full flex-col bg-background">
       <div className="shrink-0 px-4 pb-3 pt-2">
-        <div className="flex min-h-10 items-center gap-2">
-          <span className="shrink-0 text-sm font-semibold">变更摘要</span>
-          <span className="shrink-0 rounded-md bg-muted/60 px-2 py-1 text-xs text-muted-foreground">
-            {diff.summary.filesChanged} 个文件
-          </span>
-          <span className="shrink-0 rounded-md bg-blue-100 px-2 py-1 text-xs text-blue-600">
-            +{diff.summary.additions} -{diff.summary.deletions}
-          </span>
-          {selectedFile?.path ? (
-            <span className="min-w-0 truncate rounded-md bg-muted/60 px-2 py-1 font-mono text-xs text-muted-foreground">
-              {selectedFile.path}
+        <div className="flex min-h-10 items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 text-sm font-semibold">变更摘要</span>
+            <span className="shrink-0 rounded-md bg-muted/60 px-2 py-1 text-xs text-muted-foreground">
+              {diff.summary.filesChanged} 个文件
             </span>
-          ) : null}
+            <span className="shrink-0 rounded-md bg-blue-100 px-2 py-1 text-xs text-blue-600">
+              +{diff.summary.additions} -{diff.summary.deletions}
+            </span>
+            {selectedFile?.path ? (
+              <span className="min-w-0 truncate rounded-md bg-muted/60 px-2 py-1 font-mono text-xs text-muted-foreground">
+                {selectedFile.path}
+              </span>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            disabled={!selectedFile}
+            onClick={() => setFullscreenOpen(true)}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+            title="全屏查看"
+            aria-label="全屏查看"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-[132px_minmax(0,1fr)] gap-3 px-4 pb-4">
@@ -83,6 +106,16 @@ export function DiffTab({
           </div>
         </div>
       </div>
+      {fullscreenOpen && selectedFile ? (
+        <FullscreenCodeModal
+          iframeRef={iframeRef}
+          title={selectedFile.path.split(/[\\/]/).filter(Boolean).pop() || selectedFile.path}
+          path={selectedFile.path}
+          iframeTitle="全屏 Diff"
+          srcDoc={fullscreenSrcDoc}
+          onClose={() => setFullscreenOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -115,6 +148,55 @@ function lineClass(line: string) {
   if (line.startsWith('-')) return 'text-red-300';
   if (line.startsWith('@@')) return 'text-sky-300';
   return 'text-slate-300';
+}
+
+function fullscreenDiffHtml({ content, path }: { content: string; path: string }) {
+  return `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; background: #0d1117; color: #e5e7eb; }
+    pre { margin: 0; min-width: max-content; min-height: 100vh; padding: 18px; font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; white-space: pre; tab-size: 2; }
+    .meta { color: #94a3b8; }
+    .add { color: #86efac; }
+    .del { color: #fca5a5; }
+    .hunk { color: #7dd3fc; }
+    .line { color: #cbd5e1; }
+    ::selection { background: rgba(59, 130, 246, 0.35); }
+  </style>
+</head>
+<body>
+  <pre aria-label="${escapeHtml(path)}">${renderDiffHtml(content)}</pre>
+</body>
+</html>`;
+}
+
+function renderDiffHtml(content: string) {
+  return content.split(/\r?\n/).map((line) => {
+    const className = line.startsWith('+++') || line.startsWith('---')
+      ? 'meta'
+      : line.startsWith('+')
+        ? 'add'
+        : line.startsWith('-')
+          ? 'del'
+          : line.startsWith('@@')
+            ? 'hunk'
+            : 'line';
+    return `<span class="${className}">${escapeHtml(line || ' ')}</span>`;
+  }).join('\n');
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[char] || char));
 }
 
 function Empty({ text, dark }: { text: string; dark?: boolean }) {

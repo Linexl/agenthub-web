@@ -1,4 +1,4 @@
-import { Braces, Code2, FileCode2, FileText, Hash, Maximize2, Save, ScrollText, TerminalSquare, X } from 'lucide-react';
+import { Braces, Code2, FileCode2, FileText, Hash, Maximize2, Save, ScrollText, TerminalSquare } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import hljs from 'highlight.js/lib/core';
 import bash from 'highlight.js/lib/languages/bash';
@@ -12,6 +12,7 @@ import python from 'highlight.js/lib/languages/python';
 import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import type { WorkspaceFileContent } from '../../types';
+import { FullscreenCodeModal } from './FullscreenCodeModal';
 
 hljs.registerLanguage('bash', bash);
 hljs.registerLanguage('css', css);
@@ -180,33 +181,14 @@ export function EditTab({
         </div>
       </div>
       {fullscreenOpen ? (
-        <div className="fixed inset-0 z-50 flex bg-black/55 p-4">
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
-            <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4">
-              <div className="min-w-0">
-                <div className="truncate text-sm font-semibold text-slate-900">{editor.file.name}</div>
-                <p className="truncate font-mono text-[11px] text-slate-400">{editor.path}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setFullscreenOpen(false)}
-                className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
-                aria-label="关闭编辑"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="min-h-0 flex-1 bg-slate-50">
-              <iframe
-                ref={iframeRef}
-                title="全屏编辑器"
-                srcDoc={fullscreenSrcDoc}
-                sandbox="allow-scripts"
-                className="h-full w-full border-0 bg-white"
-              />
-            </div>
-          </div>
-        </div>
+        <FullscreenCodeModal
+          iframeRef={iframeRef}
+          title={editor.file.name}
+          path={editor.path || ''}
+          iframeTitle="全屏编辑器"
+          srcDoc={fullscreenSrcDoc}
+          onClose={() => setFullscreenOpen(false)}
+        />
       ) : null}
     </div>
   );
