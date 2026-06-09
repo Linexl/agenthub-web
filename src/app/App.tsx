@@ -46,6 +46,7 @@ import type {
   ChatAttachment,
   ChatSession,
   ConnectionStatus,
+  ConversationAgent,
   CustomAgent,
   LocalTurn,
   MentionableAgent,
@@ -1261,7 +1262,7 @@ function applyEventToSession(session: ChatSession, event: ProxyEvent): ChatSessi
       item.agent === agent
         ? {
             ...item,
-            status: event.type === 'run.started' ? 'running' : event.type === 'error' ? 'error' : item.status,
+            status: conversationAgentStatusFromEvent(event, item.status),
           }
         : item,
     ),
@@ -1269,6 +1270,13 @@ function applyEventToSession(session: ChatSession, event: ProxyEvent): ChatSessi
     turns,
     updatedAt: now,
   };
+}
+
+function conversationAgentStatusFromEvent(event: ProxyEvent, currentStatus: ConversationAgent['status']): ConversationAgent['status'] {
+  if (event.type === 'run.started') return 'running';
+  if (event.type === 'error') return 'error';
+  if (event.type === 'done' || event.type === 'cancelled') return 'idle';
+  return currentStatus;
 }
 
 function eventCreatesVisibleUnread(session: ChatSession, event: ProxyEvent) {

@@ -197,7 +197,7 @@ export function summarizeConversationAgents(
     upsertAgent(resolveAgentIdentity({ agent: agentId, customAgents }));
   }
   for (const agent of session.agents) {
-    upsertAgent(resolveAgentIdentity({ agent: agent.agent, customAgents }), agent.status === 'running');
+    upsertAgent(resolveAgentIdentity({ agent: agent.agent, customAgents }));
   }
   for (const turn of session.turns) {
     for (const agentId of uniqueAgentIds([...(turn.mentionedAgentIds || []), ...(turn.targetAgentIds || [])])) {
