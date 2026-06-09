@@ -39,16 +39,23 @@ const artifactTypeMeta: Record<ParsedArtifactType, {
 
 export function ArtifactMessageBubble({
   artifacts,
+  debugMode,
   onArtifactAction,
 }: {
   artifacts: ParsedArtifact[];
+  debugMode: boolean;
   onArtifactAction: (artifact: ParsedArtifact, action: ArtifactAction) => void;
 }) {
   return (
     <div className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card">
       <div className="divide-y divide-border/70">
         {artifacts.map((artifact) => (
-          <ArtifactMessageItem key={artifact.id} artifact={artifact} onArtifactAction={onArtifactAction} />
+          <ArtifactMessageItem
+            key={artifact.id}
+            artifact={artifact}
+            debugMode={debugMode}
+            onArtifactAction={onArtifactAction}
+          />
         ))}
       </div>
     </div>
@@ -57,9 +64,11 @@ export function ArtifactMessageBubble({
 
 function ArtifactMessageItem({
   artifact,
+  debugMode,
   onArtifactAction,
 }: {
   artifact: ParsedArtifact;
+  debugMode: boolean;
   onArtifactAction: (artifact: ParsedArtifact, action: ArtifactAction) => void;
 }) {
   const meta = artifactTypeMeta[artifact.type];
@@ -102,9 +111,11 @@ function ArtifactMessageItem({
         <ArtifactActionButton label="编辑" onClick={() => onArtifactAction(artifact, 'edit')}>
           <Code2 className="h-3.5 w-3.5" />
         </ArtifactActionButton>
-        <ArtifactActionButton label="历史" onClick={() => onArtifactAction(artifact, 'history')}>
-          <History className="h-3.5 w-3.5" />
-        </ArtifactActionButton>
+        {debugMode ? (
+          <ArtifactActionButton label="历史" onClick={() => onArtifactAction(artifact, 'history')}>
+            <History className="h-3.5 w-3.5" />
+          </ArtifactActionButton>
+        ) : null}
       </div>
     </div>
   );

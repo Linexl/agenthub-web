@@ -46,11 +46,14 @@ type EditorState = {
   file?: WorkspaceFileContent;
 };
 
-const tabs: Array<[RightPanelTab, typeof Eye, string]> = [
+const baseTabs: Array<[RightPanelTab, typeof Eye, string]> = [
   ['preview', Eye, '预览'],
   ['diff', GitCompare, 'Diff'],
   ['edit', Code2, '编辑'],
   ['files', FileText, '文件'],
+];
+
+const debugTabs: Array<[RightPanelTab, typeof Eye, string]> = [
   ['history', Clock, '历史'],
 ];
 
@@ -69,6 +72,11 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
     saving: false,
     loading: false,
   });
+  const visibleTabs = useMemo(
+    () => settings.debugMode ? [...baseTabs, ...debugTabs] : baseTabs,
+    [settings.debugMode],
+  );
+  const panelWidth = visibleTabs.length * 104;
 
   const previewPath = state.previewFilePath || '';
   const diffPath = state.diffFilePath || '';
@@ -77,7 +85,7 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
     state.activeTab === 'preview' ? previewPath :
       state.activeTab === 'diff' ? diffPath :
         state.activeTab === 'edit' ? editPath :
-          state.activeTab === 'history' ? state.artifactHistoryFilterPath || '' : '';
+          settings.debugMode && state.activeTab === 'history' ? state.artifactHistoryFilterPath || '' : '';
 
   const loadSummary = useCallback(async () => {
     if (!conversationId) return;
@@ -148,6 +156,15 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
     if (!conversationId) return;
     void refreshWorkspace();
   }, [conversationId, refreshWorkspace]);
+
+  useEffect(() => {
+    if (visibleTabs.some(([value]) => value === state.activeTab)) return;
+    onStateChange({
+      activeTab: 'preview',
+      activeBaseVersionId: undefined,
+      activeTargetVersionId: undefined,
+    });
+  }, [onStateChange, state.activeTab, visibleTabs]);
 
   useEffect(() => {
     if (!conversationId || !session?.filesUpdatedAt) return;
@@ -265,32 +282,37 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
   }, [summary]);
 
   return (
-    <aside className="flex h-screen w-[520px] shrink-0 flex-col border-l border-border bg-card">
-      <div className="shrink-0 border-b border-border px-4 py-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold">{contextTitle}</div>
-            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <span>当前版本：{summary?.currentVersionLabel || '未初始化'}</span>
-              <span>{summaryText}</span>
-              {summary?.hasUncommittedChanges ? <span className="text-amber-600">存在未记录变更</span> : null}
+    <aside
+      className="flex h-screen shrink-0 flex-col border-l border-border bg-card"
+      style={{ width: panelWidth }}
+    >
+      {settings.debugMode ? (
+        <div className="shrink-0 border-b border-border px-4 py-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold">{contextTitle}</div>
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <span>当前版本：{summary?.currentVersionLabel || '未初始化'}</span>
+                <span>{summaryText}</span>
+                {summary?.hasUncommittedChanges ? <span className="text-amber-600">存在未记录变更</span> : null}
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => void refreshWorkspace()}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              title="刷新工作区"
+              aria-label="刷新工作区"
+            >
+              <RefreshCcw className={`h-4 w-4 ${Object.values(loading).some(Boolean) ? 'animate-spin' : ''}`} />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => void refreshWorkspace()}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            title="刷新工作区"
-            aria-label="刷新工作区"
-          >
-            <RefreshCcw className={`h-4 w-4 ${Object.values(loading).some(Boolean) ? 'animate-spin' : ''}`} />
-          </button>
+          {error ? <div className="mt-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div> : null}
         </div>
-        {error ? <div className="mt-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div> : null}
-      </div>
+      ) : null}
 
       <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border px-3">
-        {tabs.map(([value, Icon, label]) => (
+        {visibleTabs.map(([value, Icon, label]) => (
           <button
             key={value}
             type="button"
@@ -353,7 +375,7 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
               activeTargetVersionId: undefined,
             })}
           />
-        ) : (
+        ) : settings.debugMode && state.activeTab === 'history' ? (
           <HistoryTab
             versions={versions}
             loading={loading.versions}
@@ -364,6 +386,8 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
             })}
             onRollback={rollback}
           />
+        ) : (
+          <EmptyState text="请选择右侧选项卡" />
         )}
       </div>
     </aside>
