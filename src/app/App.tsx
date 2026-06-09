@@ -203,6 +203,14 @@ export default function App() {
   }, [settings.apiBaseUrl]);
 
   function updateSettings(patch: Partial<SettingsState>) {
+    if (patch.selectedAgents) {
+      const nextDefaultAgentId = getDefaultAgentId(patch.selectedAgents);
+      setSessions((current) => current.map((session) =>
+        shouldFollowGlobalDefaultAgent(session)
+          ? applyDefaultAgentToEmptySession(session, nextDefaultAgentId)
+          : session,
+      ));
+    }
     setSettings((current) => ({ ...current, ...patch }));
   }
 
@@ -409,11 +417,15 @@ export default function App() {
     if (activeSession.id !== DRAFT_SESSION_ID && !activeSession.id.startsWith('pending_')) return activeSession;
 
     const requestId = createId('convreq');
+    const defaultAgentId = getDefaultAgentId(settings.selectedAgents);
     const event = await requestJson<ProxyEvent>(settings, '/api/conversations', {
       method: 'POST',
-      body: JSON.stringify({ agents: settings.selectedAgents, requestId }),
+      body: JSON.stringify({ agents: [defaultAgentId], requestId }),
     });
-    const session = createSessionFromEvent(event);
+    const session = {
+      ...createSessionFromEvent(event),
+      defaultAgentId,
+    };
     setSessions((current) => dedupeSessions([session, ...current.filter((item) => item.id !== session.id)]));
     setActiveSessionId(session.id);
     requestWorkspaceFiles(session.id);
@@ -475,7 +487,7 @@ export default function App() {
     const turnId = requestedTurnId || createId('turn');
     const updatedAt = new Date().toISOString();
     let targetSession = activeSession;
-    const defaultAgentId = targetSession.defaultAgentId || getDefaultAgentId(settings.selectedAgents);
+    const defaultAgentId = resolveSessionDefaultAgentId(targetSession, settings.selectedAgents);
     const explicitMentionedAgentIds = uniqueAgentIds(mentionedAgentIds);
     const existingGroupMode = Boolean(
       targetSession.isGroupMode ||
@@ -1167,6 +1179,31 @@ function eventCreatesVisibleUnread(session: ChatSession, event: ProxyEvent) {
   if (turn.kind === 'system') return Boolean(turn.userMessage.trim());
   if (turn.targetAgentIds?.length === 0) return Boolean(turn.userMessage.trim() || turn.attachments?.length);
   return true;
+}
+
+function resolveSessionDefaultAgentId(session: ChatSession, settingsAgents: string[]) {
+  return shouldFollowGlobalDefaultAgent(session)
+    ? getDefaultAgentId(settingsAgents)
+    : session.defaultAgentId || getDefaultAgentId(settingsAgents);
+}
+
+function shouldFollowGlobalDefaultAgent(session: ChatSession) {
+  return (
+    session.id === DRAFT_SESSION_ID ||
+    (!session.isGroupMode &&
+      session.turns.length === 0 &&
+      (session.introducedAgentIds?.length || 0) <= 1)
+  );
+}
+
+function applyDefaultAgentToEmptySession(session: ChatSession, defaultAgentId: string): ChatSession {
+  if (session.id === DRAFT_SESSION_ID) return session;
+  return {
+    ...session,
+    defaultAgentId,
+    agents: [{ agent: defaultAgentId, status: 'unknown' }],
+    introducedAgentIds: session.introducedAgentIds?.length ? [defaultAgentId] : session.introducedAgentIds,
+  };
 }
 
 function isArtifactContent(value: unknown): value is ArtifactContent {

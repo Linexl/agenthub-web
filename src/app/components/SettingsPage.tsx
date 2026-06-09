@@ -27,14 +27,8 @@ export function SettingsPage({
   onRestoreSession,
   onDeleteSession,
 }: SettingsPageProps) {
-  function toggleDefaultAgent(agentId: string) {
-    const selected = new Set(settings.selectedAgents);
-    if (selected.has(agentId)) {
-      selected.delete(agentId);
-    } else {
-      selected.add(agentId);
-    }
-    onSettingsChange({ selectedAgents: selected.size > 0 ? [...selected] : [DEFAULT_AGENT_ID] });
+  function setDefaultAgent(agentId: string) {
+    onSettingsChange({ selectedAgents: [agentId || DEFAULT_AGENT_ID] });
   }
 
   return (
@@ -70,7 +64,7 @@ export function SettingsPage({
           <section className="space-y-3">
             <div>
               <h3 className="text-sm font-semibold">默认 Agent</h3>
-              <p className="mt-1 text-sm text-muted-foreground">新会话和发送消息时默认使用这些基础 Agent。</p>
+              <p className="mt-1 text-sm text-muted-foreground">新会话和未显式 @ 时默认使用这个基础 Agent。</p>
             </div>
             <div className="grid gap-2 sm:grid-cols-3">
               {AGENTS.map((agent) => {
@@ -79,7 +73,7 @@ export function SettingsPage({
                   <button
                     key={agent.id}
                     type="button"
-                    onClick={() => toggleDefaultAgent(agent.id)}
+                    onClick={() => setDefaultAgent(agent.id)}
                     className={`min-h-[120px] rounded-lg border p-3 text-left transition-colors ${
                       checked ? 'border-blue-500 bg-blue-50' : 'border-border bg-card hover:bg-accent'
                     }`}
