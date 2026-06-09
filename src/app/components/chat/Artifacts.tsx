@@ -487,6 +487,27 @@ export function ArtifactPreviewModal({
     if (!artifact) return;
 
     setLoading(true);
+    if (artifact.type === 'pptx') {
+      const abortController = new AbortController();
+      const src = workspaceFileRawUrl(settings, conversationId, artifact.path);
+      fetch(src, { signal: abortController.signal })
+        .then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        })
+        .catch((error) => {
+          if (cancelled || abortController.signal.aborted) return;
+          setLoadError(error instanceof Error ? error.message : '读取产物失败');
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+
+      return () => {
+        cancelled = true;
+        abortController.abort();
+      };
+    }
+
     loadArtifactPreview(conversationId, artifact, onReadArtifact)
       .then((result) => {
         if (!cancelled) setPreview(result);
@@ -501,7 +522,7 @@ export function ArtifactPreviewModal({
     return () => {
       cancelled = true;
     };
-  }, [artifact, conversationId, onReadArtifact]);
+  }, [artifact, conversationId, onReadArtifact, settings]);
 
   if (!artifact) return null;
   const displayArtifact = preview?.artifact || artifact;
