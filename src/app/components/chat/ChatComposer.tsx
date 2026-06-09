@@ -1,6 +1,18 @@
 import { ChangeEvent, FormEvent, KeyboardEvent, RefObject, SyntheticEvent } from 'react';
-import { AtSign, Loader2, Paperclip, Send, ShieldCheck, ShieldX, Smile, Sparkles } from 'lucide-react';
+import {
+  AtSign,
+  Loader2,
+  MessageSquareQuote,
+  Paperclip,
+  Send,
+  ShieldCheck,
+  ShieldX,
+  Smile,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import type { ChatSession, MentionableAgent, PermissionDecision, SettingsState } from '../../types';
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '../ui/hover-card';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Switch } from '../ui/switch';
@@ -9,7 +21,7 @@ import { AttachmentDraftCard } from './AttachmentDraftCard';
 import { EMOJI_OPTIONS } from './constants';
 import { MentionHighlight } from './MentionHighlight';
 import { PendingPermissions } from './PendingPermissions';
-import type { AttachmentDraft, MentionToken, PendingPermissionItem } from './types';
+import type { AttachmentDraft, MentionToken, PendingPermissionItem, QuoteDraft } from './types';
 
 export function ChatComposer({
   session,
@@ -25,6 +37,7 @@ export function ChatComposer({
   mentionedAgentIds,
   availableMentionAgents,
   attachmentDrafts,
+  quoteDrafts,
   pendingPermissions,
   customAgents,
   promptTextareaRef,
@@ -41,6 +54,8 @@ export function ChatComposer({
   onInsertEmoji,
   onFileInputChange,
   onRemoveAttachment,
+  onRemoveQuote,
+  onClearQuotes,
   onPermissionDecision,
   onSettingsChange,
   onCreateSession,
@@ -58,6 +73,7 @@ export function ChatComposer({
   mentionedAgentIds: string[];
   availableMentionAgents: MentionableAgent[];
   attachmentDrafts: AttachmentDraft[];
+  quoteDrafts: QuoteDraft[];
   pendingPermissions: PendingPermissionItem[];
   customAgents: Parameters<typeof PendingPermissions>[0]['customAgents'];
   promptTextareaRef: RefObject<HTMLTextAreaElement | null>;
@@ -74,6 +90,8 @@ export function ChatComposer({
   onInsertEmoji: (emoji: string) => void;
   onFileInputChange: (event: ChangeEvent<HTMLInputElement>) => void;
   onRemoveAttachment: (draft: AttachmentDraft) => void;
+  onRemoveQuote: (quoteId: string) => void;
+  onClearQuotes: () => void;
   onPermissionDecision: (params: {
     conversationId: string;
     turnId: string;
@@ -99,16 +117,27 @@ export function ChatComposer({
               onDecision={onPermissionDecision}
             />
           ) : null}
-          {attachmentDrafts.length > 0 ? (
+          {quoteDrafts.length > 0 || attachmentDrafts.length > 0 ? (
             <div className="border-b border-border px-3 py-3">
-              <div className="grid gap-2 sm:grid-cols-2">
-                {attachmentDrafts.map((draft) => (
-                  <AttachmentDraftCard
-                    key={draft.localId}
-                    draft={draft}
-                    onRemove={() => onRemoveAttachment(draft)}
+              <div className="grid gap-2">
+                {quoteDrafts.length > 0 ? (
+                  <QuoteDraftCard
+                    quotes={quoteDrafts}
+                    onRemoveQuote={onRemoveQuote}
+                    onClearQuotes={onClearQuotes}
                   />
-                ))}
+                ) : null}
+                {attachmentDrafts.length > 0 ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {attachmentDrafts.map((draft) => (
+                      <AttachmentDraftCard
+                        key={draft.localId}
+                        draft={draft}
+                        onRemove={() => onRemoveAttachment(draft)}
+                      />
+                    ))}
+                  </div>
+                ) : null}
               </div>
             </div>
           ) : null}
@@ -265,4 +294,83 @@ export function ChatComposer({
       </div>
     </form>
   );
+}
+
+function QuoteDraftCard({
+  quotes,
+  onRemoveQuote,
+  onClearQuotes,
+}: {
+  quotes: QuoteDraft[];
+  onRemoveQuote: (quoteId: string) => void;
+  onClearQuotes: () => void;
+}) {
+  const firstQuote = quotes[0];
+  const summary = firstQuote ? truncateText(firstQuote.text, 86) : '';
+
+  return (
+    <HoverCard openDelay={150} closeDelay={120}>
+      <div className="flex min-w-0 items-center gap-3 rounded-lg border border-blue-100 bg-blue-50/65 p-2 text-blue-950">
+        <HoverCardTrigger asChild>
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            title="预览引用"
+          >
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-blue-100 bg-white">
+              <MessageSquareQuote className="h-5 w-5 text-blue-600" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="text-sm font-medium">引用段落</span>
+                <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white">
+                  {quotes.length}
+                </span>
+              </div>
+              <div className="mt-0.5 truncate text-xs text-blue-700">{summary}</div>
+            </div>
+          </button>
+        </HoverCardTrigger>
+        <button
+          type="button"
+          onClick={onClearQuotes}
+          className="rounded-md p-1.5 text-blue-700 transition-colors hover:bg-blue-100 hover:text-blue-950"
+          title="清除引用"
+          aria-label="清除引用"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <HoverCardContent align="start" side="top" sideOffset={10} className="w-80 p-2">
+        <div className="max-h-72 space-y-2 overflow-auto pr-1">
+          {quotes.map((quote, index) => (
+            <div key={quote.id} className="rounded-lg border border-border bg-background p-2">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <div className="min-w-0 truncate text-xs font-medium text-foreground">
+                  引用 {index + 1} · {quote.source}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onRemoveQuote(quote.id)}
+                  className="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                  title="移除该引用"
+                  aria-label="移除该引用"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">
+                {quote.text}
+              </div>
+            </div>
+          ))}
+        </div>
+      </HoverCardContent>
+    </HoverCard>
+  );
+}
+
+function truncateText(text: string, maxLength: number) {
+  if (text.length <= maxLength) return text;
+  return `${text.slice(0, maxLength).trimEnd()}...`;
 }

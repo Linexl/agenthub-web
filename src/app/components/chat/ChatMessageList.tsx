@@ -1,7 +1,17 @@
-import { Bot, Terminal } from 'lucide-react';
+import { MessageSquareQuote, Bot, Terminal } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { RefObject } from 'react';
+import { AGENTS } from '../../agenthub';
 import type { ArtifactContent, ChatSession, CustomAgent, SettingsState } from '../../types';
 import { RunBlock, UserTurnBlock } from './ChatMessageBlocks';
+import type { QuoteDraft } from './types';
+
+type QuoteSelection = {
+  text: string;
+  source: string;
+  top: number;
+  left: number;
+};
 
 export function ChatMessageList({
   session,
@@ -14,6 +24,7 @@ export function ChatMessageList({
   onReadArtifact,
   onRegenerateRun,
   onToggleMessageContextPin,
+  onAddQuote,
 }: {
   session?: ChatSession;
   settings: SettingsState;
@@ -25,7 +36,69 @@ export function ChatMessageList({
   onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
   onRegenerateRun: (params: { conversationId: string; turnId: string; runId: string }) => void;
   onToggleMessageContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
+  onAddQuote: (quote: Omit<QuoteDraft, 'id'>) => void;
 }) {
+  const [quoteSelection, setQuoteSelection] = useState<QuoteSelection | null>(null);
+
+  useEffect(() => {
+    function updateQuoteSelection() {
+      const selection = window.getSelection();
+      const text = selection?.toString().trim() || '';
+      if (!selection || !text || selection.rangeCount === 0) {
+        setQuoteSelection(null);
+        return;
+      }
+
+      const range = selection.getRangeAt(0);
+      const commonAncestor =
+        range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+          ? range.commonAncestorContainer
+          : range.commonAncestorContainer.parentElement;
+      const bubble = commonAncestor instanceof Element
+        ? commonAncestor.closest<HTMLElement>('[data-quotable-message="true"]')
+        : null;
+      if (!bubble || !scrollRef.current?.contains(bubble)) {
+        setQuoteSelection(null);
+        return;
+      }
+
+      const rect = range.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) {
+        setQuoteSelection(null);
+        return;
+      }
+
+      setQuoteSelection({
+        text: normalizeQuoteText(text),
+        source: bubble.dataset.quoteSource || '消息',
+        top: rect.top - 40,
+        left: rect.left + rect.width / 2,
+      });
+    }
+
+    function clearOnPointerDown(event: PointerEvent) {
+      const target = event.target as Element | null;
+      if (target?.closest('[data-quote-selection-action="true"]')) return;
+      window.setTimeout(updateQuoteSelection, 0);
+    }
+
+    document.addEventListener('mouseup', updateQuoteSelection);
+    document.addEventListener('keyup', updateQuoteSelection);
+    document.addEventListener('pointerdown', clearOnPointerDown);
+    return () => {
+      document.removeEventListener('mouseup', updateQuoteSelection);
+      document.removeEventListener('keyup', updateQuoteSelection);
+      document.removeEventListener('pointerdown', clearOnPointerDown);
+    };
+  }, [scrollRef]);
+
+  function addSelectedQuote() {
+    if (!quoteSelection) return;
+    onAddQuote({ source: quoteSelection.source, text: quoteSelection.text });
+    setQuoteSelection(null);
+    window.getSelection()?.removeAllRanges();
+  }
+
   return (
     <div
       ref={scrollRef}
@@ -61,6 +134,7 @@ export function ChatMessageList({
                     nowMs={nowMs}
                     conversationId={session.id}
                     onToggleContextPin={onToggleMessageContextPin}
+                    messageLabel={turn.kind === 'user' ? '我' : turn.kind === 'orchestrator' ? 'Orchestrator' : '系统'}
                   />
                 )}
                 <div className="space-y-1">
@@ -99,6 +173,7 @@ export function ChatMessageList({
                         turnId={turn.id}
                         onRegenerate={() => onRegenerateRun({ conversationId: session.id, turnId: turn.id, runId: run.runId })}
                         onToggleContextPin={onToggleMessageContextPin}
+                        messageLabel={resolveRunLabel(run.agent, customAgents)}
                       />
                     ))
                   )}
@@ -108,6 +183,26 @@ export function ChatMessageList({
           })
         )}
       </div>
+      {quoteSelection ? (
+        <button
+          type="button"
+          data-quote-selection-action="true"
+          onClick={addSelectedQuote}
+          className="fixed z-50 flex -translate-x-1/2 items-center gap-1.5 rounded-lg border border-border bg-popover px-3 py-1.5 text-xs font-medium text-popover-foreground shadow-lg transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          style={{ top: quoteSelection.top, left: quoteSelection.left }}
+        >
+          <MessageSquareQuote className="h-3.5 w-3.5" />
+          在对话中引用
+        </button>
+      ) : null}
     </div>
   );
+}
+
+function normalizeQuoteText(text: string) {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+function resolveRunLabel(agentId: string, customAgents: CustomAgent[]) {
+  return customAgents.find((agent) => agent.id === agentId)?.name || AGENTS.find((agent) => agent.id === agentId)?.name || agentId || 'Agent';
 }

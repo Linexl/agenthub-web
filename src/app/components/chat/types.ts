@@ -25,3 +25,9 @@ export type PendingPermissionItem = {
   run: AgentRunView;
   permission: AgentRunView['permissions'][number];
 };
+
+export type QuoteDraft = {
+  id: string;
+  source: string;
+  text: string;
+};

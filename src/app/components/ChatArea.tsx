@@ -1,4 +1,4 @@
-import { FormEvent, KeyboardEvent, useMemo, useRef } from 'react';
+import { FormEvent, KeyboardEvent, useMemo, useRef, useState } from 'react';
 import {
   allMentionableAgents,
   countConversationAgents,
@@ -23,6 +23,7 @@ import { useChatScroll } from './chat/hooks/useChatScroll';
 import { useMentionInput } from './chat/hooks/useMentionInput';
 import { useNowTicker } from './chat/hooks/useNowTicker';
 import { useSessionTitleEditing } from './chat/hooks/useSessionTitleEditing';
+import type { QuoteDraft } from './chat/types';
 
 type ChatAreaProps = {
   session?: ChatSession;
@@ -83,6 +84,7 @@ export function ChatArea({
   onRenameSession,
 }: ChatAreaProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [quoteDrafts, setQuoteDrafts] = useState<QuoteDraft[]>([]);
   const nowMs = useNowTicker();
   const connected = connectionStatus === 'connected';
 
@@ -173,14 +175,15 @@ export function ChatArea({
       !running &&
       !uploading &&
       !hasAttachmentError &&
-      (prompt.trim() || uploadedAttachments.length > 0),
+      (prompt.trim() || uploadedAttachments.length > 0 || quoteDrafts.length > 0),
   );
 
   function sendCurrentPrompt() {
     if (!canSend) return;
     const turnId = uploadTurnIdRef.current || undefined;
-    onSendPrompt(prompt, uploadedAttachments, turnId, mentionedAgentIds);
+    onSendPrompt(formatPromptWithQuotes(prompt, quoteDrafts), uploadedAttachments, turnId, mentionedAgentIds);
     clearAttachmentDrafts();
+    setQuoteDrafts([]);
     clearPrompt();
   }
 
@@ -226,6 +229,15 @@ export function ChatArea({
         onReadArtifact={onReadArtifact}
         onRegenerateRun={onRegenerateRun}
         onToggleMessageContextPin={onToggleMessageContextPin}
+        onAddQuote={(quote) =>
+          setQuoteDrafts((current) => [
+            ...current,
+            {
+              ...quote,
+              id: createQuoteId(),
+            },
+          ])
+        }
       />
       <ChatComposer
         session={session}
@@ -241,6 +253,7 @@ export function ChatArea({
         mentionedAgentIds={mentionedAgentIds}
         availableMentionAgents={availableMentionAgents}
         attachmentDrafts={attachmentDrafts}
+        quoteDrafts={quoteDrafts}
         pendingPermissions={pendingPermissions}
         customAgents={customAgents}
         promptTextareaRef={promptTextareaRef}
@@ -257,10 +270,29 @@ export function ChatArea({
         onInsertEmoji={insertEmoji}
         onFileInputChange={handleFileInputChange}
         onRemoveAttachment={removeAttachment}
+        onRemoveQuote={(quoteId) => setQuoteDrafts((current) => current.filter((quote) => quote.id !== quoteId))}
+        onClearQuotes={() => setQuoteDrafts([])}
         onPermissionDecision={onPermissionResponse}
         onSettingsChange={onSettingsChange}
         onCreateSession={onCreateSession}
       />
     </main>
   );
+}
+
+function formatPromptWithQuotes(prompt: string, quotes: QuoteDraft[]) {
+  const trimmedPrompt = prompt.trim();
+  if (quotes.length === 0) return trimmedPrompt;
+
+  const quoteBlock = quotes
+    .map((quote, index) => `> [引用 ${index + 1} - ${quote.source}] ${quote.text}`)
+    .join('\n');
+  const instruction = '请参考以下引用片段回复：';
+  return [instruction, quoteBlock, trimmedPrompt].filter(Boolean).join('\n\n');
+}
+
+function createQuoteId() {
+  const cryptoApi = globalThis.crypto;
+  if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
+  return `quote_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }

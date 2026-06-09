@@ -441,6 +441,7 @@ export function RunBlock({
   onReadArtifact,
   onRegenerate,
   onToggleContextPin,
+  messageLabel,
 }: {
   run: AgentRunView;
   backendPrompt?: BackendPromptDebug;
@@ -454,6 +455,7 @@ export function RunBlock({
   onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
   onRegenerate?: () => void;
   onToggleContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
+  messageLabel?: string;
 }) {
   const hasThought = showThoughtProcess && Boolean(run.thoughtContent.trim());
   const hasContent = Boolean(run.content.trim());
@@ -541,7 +543,11 @@ export function RunBlock({
         {debugMode && promptSnapshot ? <RunPromptDebugBlock snapshot={promptSnapshot} /> : null}
         <div className="space-y-2">
           <div className="group/message relative pb-8">
-            <div className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card">
+            <div
+              className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card"
+              data-quotable-message="true"
+              data-quote-source={messageLabel || identity.name}
+            >
             {hasThought ? (
               <div className="border-b border-indigo-100 bg-indigo-50/70 text-indigo-950">
                 <button
@@ -619,12 +625,14 @@ export function UserTurnBlock({
   nowMs,
   conversationId,
   onToggleContextPin,
+  messageLabel,
 }: {
   turn: LocalTurn;
   orchestratorAvatar?: Pick<OrchestratorSettings, 'avatarIcon' | 'avatarColor'>;
   nowMs: number;
   conversationId: string;
   onToggleContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
+  messageLabel?: string;
 }) {
   const copyText = turnCopyText(turn);
 
@@ -640,7 +648,11 @@ export function UserTurnBlock({
               已完成 · <ToggleTime iso={turn.createdAt} nowMs={nowMs} />
             </span>
           </div>
-          <div className="rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3 text-sm leading-relaxed text-card-foreground">
+          <div
+            className="rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3 text-sm leading-relaxed text-card-foreground"
+            data-quotable-message="true"
+            data-quote-source={messageLabel || (turn.kind === 'orchestrator' ? 'Orchestrator' : '系统')}
+          >
             {turn.userMessage ? <div className="whitespace-pre-wrap">{turn.userMessage}</div> : null}
             {turn.dispatches?.length ? <DispatchCards dispatches={turn.dispatches} /> : null}
           </div>
@@ -673,7 +685,11 @@ export function UserTurnBlock({
           </span>
         </div>
         <div className="group/message relative pb-8">
-          <div className="rounded-2xl rounded-tr-md bg-blue-500 px-4 py-3 text-sm leading-relaxed text-white">
+          <div
+            className="rounded-2xl rounded-tr-md bg-blue-500 px-4 py-3 text-sm leading-relaxed text-white"
+            data-quotable-message="true"
+            data-quote-source={messageLabel || '我'}
+          >
             {turn.userMessage ? <div className="whitespace-pre-wrap">{turn.userMessage}</div> : null}
             {turn.attachments?.length ? (
               <div className={turn.userMessage ? 'mt-3 grid gap-2 sm:grid-cols-2' : 'grid gap-2 sm:grid-cols-2'}>
