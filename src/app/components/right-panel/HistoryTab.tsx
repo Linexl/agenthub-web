@@ -55,15 +55,17 @@ function HistoryRow({
         onClick={() => setOpen((current) => !current)}
         className="flex min-h-10 w-full min-w-0 items-center gap-2 px-2.5 py-1.5 text-left"
       >
-        <span className="min-w-0 flex-1 truncate whitespace-nowrap text-sm text-foreground">
-          {new Date(version.createdAt).toLocaleString()}
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="min-w-0 truncate whitespace-nowrap text-sm text-foreground">
+            {new Date(version.createdAt).toLocaleString()}
+          </span>
+          {isCurrent ? (
+            <span className="shrink-0 rounded bg-green-100 px-1.5 py-0.5 text-[11px] text-green-600">当前版本</span>
+          ) : null}
         </span>
         <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
           {kindLabel(version.kind)}
         </span>
-        {isCurrent ? (
-          <span className="shrink-0 rounded bg-blue-100 px-1.5 py-0.5 text-[11px] text-blue-600">当前版本</span>
-        ) : null}
         <ChangeBadge change={versionSummaryChange(version)} />
         {open ? (
           <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
