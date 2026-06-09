@@ -15,21 +15,18 @@ export function PreviewTab({
 }) {
   const [file, setFile] = useState<WorkspaceFileContent | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
 
   function load() {
     if (!path) return;
     setLoading(true);
-    setError('');
     readWorkspaceFile(settings, conversationId, path)
       .then((response) => setFile(response.file))
-      .catch((loadError) => setError(loadError instanceof Error ? loadError.message : String(loadError)))
+      .catch(() => setFile(null))
       .finally(() => setLoading(false));
   }
 
   useEffect(() => {
     setFile(null);
-    setError('');
     if (path) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId, path, settings]);
@@ -78,8 +75,6 @@ export function PreviewTab({
       <div className="min-h-0 flex-1 bg-background">
         {loading ? (
           <Empty text="正在读取产物..." />
-        ) : error ? (
-          <Empty text={error} path={path} danger />
         ) : !file ? (
           <Empty text="请选择一个可预览产物" />
         ) : previewType === 'html' ? (

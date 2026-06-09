@@ -918,8 +918,7 @@ export default function App() {
     if (action === 'preview') {
       setRightPanelState({
         activeTab: 'preview',
-        activeArtifactPath: artifact.path,
-        activeFilePath: artifact.path,
+        previewFilePath: artifact.path,
         activeBaseVersionId: undefined,
         activeTargetVersionId: undefined,
       });
@@ -928,8 +927,7 @@ export default function App() {
     if (action === 'diff') {
       setRightPanelState({
         activeTab: 'diff',
-        activeArtifactPath: artifact.path,
-        activeFilePath: artifact.path,
+        diffFilePath: artifact.path,
         activeBaseVersionId: undefined,
         activeTargetVersionId: undefined,
       });
@@ -938,8 +936,7 @@ export default function App() {
     if (action === 'edit') {
       setRightPanelState({
         activeTab: 'edit',
-        activeArtifactPath: artifact.path,
-        activeFilePath: artifact.path,
+        editFilePath: artifact.path,
         activeBaseVersionId: undefined,
         activeTargetVersionId: undefined,
       });
@@ -949,6 +946,7 @@ export default function App() {
       activeTab: 'history',
       activeArtifactPath: artifact.path,
       activeFilePath: artifact.path,
+      diffFilePath: artifact.path,
       artifactHistoryFilterPath: artifact.path,
       activeBaseVersionId: undefined,
       activeTargetVersionId: undefined,

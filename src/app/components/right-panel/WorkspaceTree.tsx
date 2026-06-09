@@ -93,17 +93,14 @@ function TreeNode({
       style={{ paddingLeft: paddingLeft + 20 }}
     >
       <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-      <button
-        type="button"
-        disabled={isDeleted}
-        onClick={() => onOpenFile(node.path)}
-        className={`min-w-0 flex-1 truncate text-left disabled:cursor-not-allowed ${
+      <span
+        className={`min-w-0 flex-1 truncate text-sm ${
           isDeleted ? 'line-through decoration-red-500 decoration-[1px]' : ''
         }`}
         title={node.path}
       >
         {node.name}
-      </button>
+      </span>
       <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/tree:opacity-100">
         <IconButton title="打开编辑" disabled={isDeleted || !node.editable} onClick={() => onOpenFile(node.path)}>
           <Code2 className="h-3.5 w-3.5" />

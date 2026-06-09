@@ -132,6 +132,9 @@ export type RightPanelTab = 'preview' | 'diff' | 'edit' | 'files' | 'history';
 
 export type RightPanelState = {
   activeTab: RightPanelTab;
+  previewFilePath?: string;
+  diffFilePath?: string;
+  editFilePath?: string;
   activeArtifactPath?: string;
   activeFilePath?: string;
   activeBaseVersionId?: string;

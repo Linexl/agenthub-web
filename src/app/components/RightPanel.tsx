@@ -70,7 +70,14 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
     loading: false,
   });
 
-  const activePath = state.activeArtifactPath || state.activeFilePath || '';
+  const previewPath = state.previewFilePath || '';
+  const diffPath = state.diffFilePath || '';
+  const editPath = state.editFilePath || '';
+  const activePath =
+    state.activeTab === 'preview' ? previewPath :
+      state.activeTab === 'diff' ? diffPath :
+        state.activeTab === 'edit' ? editPath :
+          state.activeTab === 'history' ? state.artifactHistoryFilterPath || '' : '';
 
   const loadSummary = useCallback(async () => {
     if (!conversationId) return;
@@ -100,20 +107,25 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
 
   const loadDiff = useCallback(async () => {
     if (!conversationId) return;
+    if (!diffPath && !state.activeTargetVersionId) {
+      setDiff(null);
+      return;
+    }
     setLoading((current) => ({ ...current, diff: true }));
     try {
       setDiff(await requestWorkspaceDiff(settings, conversationId, {
-        path: state.activeFilePath,
+        path: diffPath,
         baseVersionId: state.activeBaseVersionId,
         targetVersionId: state.activeTargetVersionId,
       }));
       setError('');
-    } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : String(loadError));
+    } catch {
+      setDiff(null);
+      setError('');
     } finally {
       setLoading((current) => ({ ...current, diff: false }));
     }
-  }, [conversationId, settings, state.activeBaseVersionId, state.activeFilePath, state.activeTargetVersionId]);
+  }, [conversationId, diffPath, settings, state.activeBaseVersionId, state.activeTargetVersionId]);
 
   const loadVersions = useCallback(async () => {
     if (!conversationId) return;
@@ -151,11 +163,20 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
   }, [loadVersions, state.activeTab]);
 
   useEffect(() => {
-    if (!conversationId || !state.activeFilePath) return;
-    if (editor.path === state.activeFilePath && editor.file) return;
+    if (!conversationId || !editPath) {
+      setEditor({
+        content: '',
+        originalContent: '',
+        dirty: false,
+        saving: false,
+        loading: false,
+      });
+      return;
+    }
+    if (editor.path === editPath) return;
     setEditor((current) => ({
       ...current,
-      path: state.activeFilePath,
+      path: editPath,
       content: '',
       originalContent: '',
       dirty: false,
@@ -163,7 +184,7 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
       error: undefined,
       file: undefined,
     }));
-    readWorkspaceFile(settings, conversationId, state.activeFilePath)
+    readWorkspaceFile(settings, conversationId, editPath)
       .then((response) => {
         setEditor({
           path: response.file.path,
@@ -177,14 +198,17 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
           file: response.file,
         });
       })
-      .catch((loadError) => {
-        setEditor((current) => ({
-          ...current,
+      .catch(() => {
+        setEditor({
+          path: editPath,
+          content: '',
+          originalContent: '',
+          dirty: false,
+          saving: false,
           loading: false,
-          error: loadError instanceof Error ? loadError.message : String(loadError),
-        }));
+        });
       });
-  }, [conversationId, editor.file, editor.path, settings, state.activeFilePath]);
+  }, [conversationId, editPath, editor.file, editor.path, settings]);
 
   const contextTitle = activePath || '当前工作区';
   const hasSession = Boolean(conversationId);
@@ -287,10 +311,10 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
           <PreviewTab
             conversationId={conversationId}
             settings={settings}
-            path={state.activeArtifactPath || state.activeFilePath}
+            path={previewPath}
           />
         ) : state.activeTab === 'diff' ? (
-          <DiffTab diff={diff} loading={loading.diff} activeFilePath={state.activeFilePath} />
+          <DiffTab diff={diff} loading={loading.diff} activeFilePath={diffPath} />
         ) : state.activeTab === 'edit' ? (
           <EditTab
             editor={editor}
@@ -308,20 +332,19 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
             tree={tree}
             loading={loading.tree}
             onOpenFile={(path) => onStateChange({
-              activeFilePath: path,
+              editFilePath: path,
               activeTab: 'edit',
               activeBaseVersionId: undefined,
               activeTargetVersionId: undefined,
             })}
             onPreviewFile={(path) => onStateChange({
-              activeArtifactPath: path,
-              activeFilePath: path,
+              previewFilePath: path,
               activeTab: 'preview',
               activeBaseVersionId: undefined,
               activeTargetVersionId: undefined,
             })}
             onDiffFile={(path) => onStateChange({
-              activeFilePath: path,
+              diffFilePath: path,
               activeTab: 'diff',
               activeBaseVersionId: undefined,
               activeTargetVersionId: undefined,
