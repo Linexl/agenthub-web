@@ -177,6 +177,7 @@ export function ChatMessageList({
                         showThoughtProcess={settings.showThoughtProcess}
                         nowMs={nowMs}
                         conversationId={session.id}
+                        settings={settings}
                         orchestratorAvatar={settings.orchestrator}
                         onReadArtifact={onReadArtifact}
                         onArtifactAction={onArtifactAction}

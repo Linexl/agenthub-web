@@ -32,6 +32,7 @@ import type {
   OrchestratorSettings,
   PermissionDecision,
   PermissionReview,
+  SettingsState,
 } from '../../types';
 
 function runStatusLabel(status: AgentRunView['status']) {
@@ -445,6 +446,7 @@ export function RunBlock({
   showThoughtProcess,
   nowMs,
   conversationId,
+  settings,
   turnId,
   orchestratorAvatar,
   onReadArtifact,
@@ -460,6 +462,7 @@ export function RunBlock({
   showThoughtProcess: boolean;
   nowMs: number;
   conversationId: string;
+  settings: SettingsState;
   turnId: string;
   orchestratorAvatar?: Pick<OrchestratorSettings, 'avatarIcon' | 'avatarColor'>;
   onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
@@ -643,6 +646,7 @@ export function RunBlock({
                     key={`${block.artifact.id}-${index}`}
                     artifacts={[block.artifact]}
                     conversationId={conversationId}
+                    settings={settings}
                     onReadArtifact={onReadArtifact}
                     onArtifactAction={onArtifactAction}
                   />
@@ -658,6 +662,7 @@ export function RunBlock({
             <ArtifactMessageBubble
               artifacts={artifacts}
               conversationId={conversationId}
+              settings={settings}
               onReadArtifact={onReadArtifact}
               onArtifactAction={onArtifactAction}
             />

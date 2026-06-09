@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Copy, ExternalLink, RefreshCcw } from 'lucide-react';
-import { readWorkspaceFile } from '../../api';
+import { readWorkspaceFile, workspaceFileRawUrl } from '../../api';
 import type { SettingsState, WorkspaceFileContent } from '../../types';
 import { MarkdownMessage } from '../chat/MarkdownMessage';
+import { PptxPreview } from '../preview/PptxPreview';
 
 export function PreviewTab({
   conversationId,
@@ -18,6 +19,19 @@ export function PreviewTab({
 
   function load() {
     if (!path) return;
+    if (previewTypeFromPath(path) === 'pptx') {
+      setLoading(false);
+      setFile({
+        path,
+        name: path.split('/').pop() || path,
+        size: 0,
+        mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        content: '',
+        editable: false,
+        binary: true,
+      });
+      return;
+    }
     setLoading(true);
     readWorkspaceFile(settings, conversationId, path)
       .then((response) => setFile(response.file))
@@ -64,7 +78,13 @@ export function PreviewTab({
           <button
             type="button"
             disabled={!file}
-            onClick={() => openPreviewWindow(file, previewType)}
+            onClick={() => {
+              if (previewType === 'pptx' && path) {
+                window.open(workspaceFileRawUrl(settings, conversationId, path), '_blank', 'noopener,noreferrer');
+                return;
+              }
+              openPreviewWindow(file, previewType);
+            }}
             className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
             title="打开外部窗口"
             aria-label="打开外部窗口"
@@ -86,6 +106,11 @@ export function PreviewTab({
             sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
             className="h-full w-full border-0 bg-white"
           />
+        ) : previewType === 'pptx' ? (
+          <PptxPreview
+            src={workspaceFileRawUrl(settings, conversationId, path)}
+            height="100%"
+          />
         ) : (
           <div className="h-full overflow-auto bg-white">
             <div className="px-6 py-5">
@@ -101,6 +126,7 @@ export function PreviewTab({
 function previewTypeFromPath(path: string) {
   if (/\.html?$/i.test(path)) return 'html';
   if (/\.(md|markdown)$/i.test(path)) return 'markdown';
+  if (/\.pptx$/i.test(path)) return 'pptx';
   return undefined;
 }
 

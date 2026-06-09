@@ -63,6 +63,14 @@ export function readWorkspaceFile(settings: SettingsState, conversationId: strin
   );
 }
 
+export function workspaceFileRawUrl(settings: SettingsState, conversationId: string, path: string) {
+  return apiUrl(settings, workspaceUrl(conversationId, 'raw', { path }));
+}
+
+export function requestPageTitle(settings: SettingsState, url: string) {
+  return requestJson<{ title: string }>(settings, `/api/page-title?url=${encodeURIComponent(url)}`);
+}
+
 export function saveWorkspaceFile(
   settings: SettingsState,
   conversationId: string,
