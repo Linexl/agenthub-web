@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 type PptxPreviewProps = {
   src: string;
@@ -7,13 +7,36 @@ type PptxPreviewProps = {
 };
 
 export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreviewProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+
+    function updateViewport() {
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      setViewport((current) => {
+        const width = Math.floor(rect.width);
+        const nextHeight = Math.floor(rect.height);
+        if (current.width === width && current.height === nextHeight) return current;
+        return { width, height: nextHeight };
+      });
+    }
+
+    updateViewport();
+    const observer = new ResizeObserver(updateViewport);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+
   useEffect(() => {
     const wrapper = wrapperRef.current;
-    if (!wrapper || !src) return undefined;
+    if (!wrapper || !src || viewport.width < 80 || viewport.height < 80) return undefined;
 
     let cancelled = false;
     let previewer: { preview(file: ArrayBuffer): Promise<unknown>; destroy(): void } | null = null;
@@ -32,9 +55,9 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
     ])
       .then(([pptxPreview, buffer]) => {
         if (cancelled || !wrapperRef.current) return;
-        const width = Math.max(320, Math.floor(wrapperRef.current.clientWidth || 960));
-        const slideHeight = Math.round(width * 9 / 16);
-        previewer = pptxPreview.init(wrapperRef.current, { width, height: slideHeight, mode });
+        const width = Math.max(320, viewport.width);
+        const viewHeight = Math.max(240, viewport.height);
+        previewer = pptxPreview.init(wrapperRef.current, { width, height: viewHeight, mode });
         return previewer.preview(buffer);
       })
       .catch((renderError) => {
@@ -51,10 +74,10 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
       previewer?.destroy();
       wrapper.innerHTML = '';
     };
-  }, [mode, src]);
+  }, [mode, src, viewport.height, viewport.width]);
 
   return (
-    <div className="relative h-full w-full overflow-auto bg-slate-100" style={{ height }}>
+    <div ref={containerRef} className="relative h-full w-full overflow-auto bg-white" style={{ height }}>
       {loading ? (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-50 text-sm text-slate-500">
           正在渲染 PPTX...
@@ -70,7 +93,7 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
       ) : null}
       <div
         ref={wrapperRef}
-        className="mx-auto min-h-full w-full [&_.pptx-preview-wrapper]:mx-auto"
+        className="mx-auto min-h-full w-full [&_.pptx-preview-slide-wrapper]:shadow-sm [&_.pptx-preview-wrapper]:!bg-white [&_.pptx-preview-wrapper]:mx-auto"
       />
     </div>
   );
