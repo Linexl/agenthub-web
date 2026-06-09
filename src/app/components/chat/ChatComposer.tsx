@@ -234,7 +234,7 @@ export function ChatComposer({
                   <SelectTrigger
                     size="sm"
                     aria-label="自动批准工具调用"
-                    className="h-8 w-[156px] bg-background text-xs"
+                    className="h-8 w-auto justify-start gap-1.5 bg-background px-2.5 text-xs *:data-[slot=select-value]:gap-1.5 [&>svg]:ml-0.5"
                   >
                     <SelectValue />
                   </SelectTrigger>
