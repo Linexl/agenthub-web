@@ -193,7 +193,16 @@ export function summarizeConversationAgents(
     });
   };
 
+  for (const agentId of uniqueAgentIds(session.introducedAgentIds || [])) {
+    upsertAgent(resolveAgentIdentity({ agent: agentId, customAgents }));
+  }
+  for (const agent of session.agents) {
+    upsertAgent(resolveAgentIdentity({ agent: agent.agent, customAgents }), agent.status === 'running');
+  }
   for (const turn of session.turns) {
+    for (const agentId of uniqueAgentIds([...(turn.mentionedAgentIds || []), ...(turn.targetAgentIds || [])])) {
+      upsertAgent(resolveAgentIdentity({ agent: agentId, customAgents }));
+    }
     const snapshots = turn.backendPrompt?.agentSnapshots;
     for (const snapshot of snapshots || []) {
       upsertAgent(resolveAgentIdentity({ agent: snapshot.agentId, snapshots, customAgents }));
@@ -203,12 +212,6 @@ export function summarizeConversationAgents(
         resolveAgentIdentity({ agent: run.agent, snapshots, customAgents }),
         run.status === 'running',
       );
-    }
-  }
-
-  if (agents.size === 0) {
-    for (const agent of session.agents) {
-      upsertAgent(resolveAgentIdentity({ agent: agent.agent, customAgents }), agent.status === 'running');
     }
   }
 
