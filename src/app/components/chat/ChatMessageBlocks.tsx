@@ -80,6 +80,7 @@ function MessageActions({
   pinned,
   canRegenerate,
   showRegenerate = true,
+  placement = 'floating',
   onRegenerate,
   onToggleContextPin,
 }: {
@@ -87,11 +88,18 @@ function MessageActions({
   pinned?: boolean;
   canRegenerate?: boolean;
   showRegenerate?: boolean;
+  placement?: 'floating' | 'inline-end';
   onRegenerate?: () => void;
   onToggleContextPin?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
-  const hoverVisibleClass = 'opacity-0 transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100';
+  const floating = placement === 'floating';
+  const hoverVisibleClass = floating
+    ? 'opacity-0 transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100'
+    : 'opacity-70 transition-opacity group-hover/message:opacity-100 focus-visible:opacity-100';
+  const rootClass = floating
+    ? 'absolute bottom-0 right-0 z-10 flex items-center gap-1'
+    : 'mt-[-0.35rem] flex items-center justify-end gap-1 px-3 pb-2';
 
   async function copyMessage() {
     if (!copyText.trim()) return;
@@ -105,7 +113,7 @@ function MessageActions({
   }
 
   return (
-    <div className="absolute bottom-0 right-0 z-10 flex items-center gap-1">
+    <div className={rootClass}>
       <button
         type="button"
         onClick={copyMessage}
@@ -609,12 +617,12 @@ export function RunBlock({
               {artifactBlocks.map((block, index) => (
                 block.type === 'text' ? (
                   <div key={`text-${index}`} className="w-fit max-w-full">
-                    <div className="group/message relative pb-8">
-                      <div
-                        className="overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card"
-                        data-quotable-message="true"
-                        data-quote-source={messageLabel || identity.name}
-                      >
+                    <div
+                      className="group/message overflow-hidden rounded-2xl rounded-tl-md border border-border bg-card"
+                      data-quotable-message="true"
+                      data-quote-source={messageLabel || identity.name}
+                    >
+                      <div>
                         <MarkdownMessage content={block.content} />
                       </div>
                       {run.status !== 'running' ? (
@@ -622,6 +630,7 @@ export function RunBlock({
                           copyText={block.content}
                           pinned={Boolean(run.pinnedContextAt)}
                           canRegenerate
+                          placement="inline-end"
                           onRegenerate={onRegenerate}
                           onToggleContextPin={() => onToggleContextPin({ conversationId, turnId, runId: run.runId })}
                         />
