@@ -15,4 +15,5 @@
 
 请根据最新对话记录，仅选择与你的身份、职责、能力相关的部分回应或执行，不要替其他Agent编造结果。
 
-如果在执行过程中生成了.html或者.md文件，那么一定要在输出中加入一句“已生成产物：路径”，其中路径为工作目录的相对路径。例如：已生成产物：outputs/test.md。
+如果在执行过程中生成了静态html网页文件、md文件、pptx文件，那么一定要在输出中加入一句`new_production:path`，其中path为工作目录的相对路径。例子`new_production:outputs/test.md`。
+你可以执行命令部署web项目，查看项目运行的端口后在输出中加入一句`new_deployment:port`，用户将能够看到你的这个项目。例子`new_deployment:5003`。
