@@ -954,7 +954,6 @@ export default function App() {
     if (action === 'diff') {
       setRightPanelState({
         activeTab: 'diff',
-        diffFilePath: artifact.path,
         activeFilePath: artifact.path,
         activeBaseVersionId: undefined,
         activeTargetVersionId: undefined,
@@ -974,18 +973,16 @@ export default function App() {
       activeTab: 'history',
       activeArtifactPath: artifact.path,
       activeFilePath: artifact.path,
-      diffFilePath: artifact.path,
       artifactHistoryFilterPath: artifact.path,
       activeBaseVersionId: undefined,
       activeTargetVersionId: undefined,
     });
   }
 
-  function handleOpenDiff({ path, scope = 'file' }: { path: string; scope?: 'file' | 'all' }) {
+  function handleOpenDiff({ path }: { path: string; scope?: 'file' | 'all' }) {
     setRightPanelOpen(true);
     setRightPanelState({
       activeTab: 'diff',
-      diffFilePath: scope === 'all' ? undefined : path,
       activeFilePath: path,
       activeBaseVersionId: undefined,
       activeTargetVersionId: undefined,

@@ -82,9 +82,8 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
   const panelWidth = visibleTabs.length * 80;
 
   const previewPath = state.previewFilePath || '';
-  const diffPath = state.diffFilePath || '';
   const editPath = state.editFilePath || '';
-  const activeDiffPath = state.activeFilePath || diffPath;
+  const activeDiffPath = state.activeFilePath || '';
   const activePath =
     state.activeTab === 'preview' ? previewPath :
       state.activeTab === 'diff' ? activeDiffPath :
@@ -133,7 +132,6 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
     setLoading((current) => ({ ...current, diff: true }));
     try {
       const response = await requestWorkspaceDiff(settings, requestConversationId, {
-        path: diffPath,
         baseVersionId: state.activeBaseVersionId,
         targetVersionId: state.activeTargetVersionId,
       });
@@ -148,7 +146,7 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
       if (previousConversationIdRef.current !== requestConversationId) return;
       setLoading((current) => ({ ...current, diff: false }));
     }
-  }, [conversationId, diffPath, settings, state.activeBaseVersionId, state.activeTargetVersionId]);
+  }, [conversationId, settings, state.activeBaseVersionId, state.activeTargetVersionId]);
 
   const loadVersions = useCallback(async () => {
     if (!conversationId) return;
@@ -405,7 +403,6 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
               activeTargetVersionId: undefined,
             })}
             onDiffFile={(path) => onStateChange({
-              diffFilePath: path,
               activeFilePath: path,
               activeTab: 'diff',
               activeBaseVersionId: undefined,
@@ -419,7 +416,6 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
             onViewDiff={(version) => onStateChange({
               activeTab: 'diff',
               activeFilePath: undefined,
-              diffFilePath: undefined,
               activeBaseVersionId: undefined,
               activeTargetVersionId: version.id,
             })}
