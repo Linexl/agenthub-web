@@ -119,7 +119,7 @@ export function ChatComposer({
           ) : null}
           {quoteDrafts.length > 0 || attachmentDrafts.length > 0 ? (
             <div className="border-b border-border px-3 py-3">
-              <div className="grid gap-2">
+              <div className="grid gap-2 sm:grid-cols-2">
                 {quoteDrafts.length > 0 ? (
                   <QuoteDraftCard
                     quotes={quoteDrafts}
@@ -127,17 +127,13 @@ export function ChatComposer({
                     onClearQuotes={onClearQuotes}
                   />
                 ) : null}
-                {attachmentDrafts.length > 0 ? (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {attachmentDrafts.map((draft) => (
-                      <AttachmentDraftCard
-                        key={draft.localId}
-                        draft={draft}
-                        onRemove={() => onRemoveAttachment(draft)}
-                      />
-                    ))}
-                  </div>
-                ) : null}
+                {attachmentDrafts.map((draft) => (
+                  <AttachmentDraftCard
+                    key={draft.localId}
+                    draft={draft}
+                    onRemove={() => onRemoveAttachment(draft)}
+                  />
+                ))}
               </div>
             </div>
           ) : null}
