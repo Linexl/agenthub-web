@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   Code2,
+  Edit3,
   Copy,
   ExternalLink,
   FileText,
   Globe2,
-  RefreshCcw,
   X,
 } from 'lucide-react';
 import { MarkdownMessage } from './MarkdownMessage';
@@ -54,15 +54,25 @@ const artifactTypeMeta: Record<ParsedArtifactType, {
 
 export function ArtifactMessageBubble({
   artifacts,
+  conversationId,
+  onReadArtifact,
   onArtifactAction,
 }: {
   artifacts: ParsedArtifact[];
+  conversationId: string;
+  onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
   onArtifactAction: (artifact: ParsedArtifact, action: ArtifactAction) => void;
 }) {
   return (
     <div className="space-y-3">
       {artifacts.map((artifact) => (
-        <WebPreviewArtifactCard key={artifact.id} artifact={artifact} onArtifactAction={onArtifactAction} />
+        <WebPreviewArtifactCard
+          key={artifact.id}
+          artifact={artifact}
+          conversationId={conversationId}
+          onReadArtifact={onReadArtifact}
+          onArtifactAction={onArtifactAction}
+        />
       ))}
     </div>
   );
@@ -70,12 +80,45 @@ export function ArtifactMessageBubble({
 
 function WebPreviewArtifactCard({
   artifact,
+  conversationId,
+  onReadArtifact,
   onArtifactAction,
 }: {
   artifact: ParsedArtifact;
+  conversationId: string;
+  onReadArtifact: (conversationId: string, path: string) => Promise<ArtifactContent>;
   onArtifactAction: (artifact: ParsedArtifact, action: ArtifactAction) => void;
 }) {
   const meta = artifactTypeMeta[artifact.type];
+  const [preview, setPreview] = useState<{
+    artifact: ParsedArtifact;
+    content: ArtifactContent;
+    renderType: ParsedArtifactType;
+  } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    setPreview(null);
+    setLoadError('');
+    setLoading(true);
+
+    loadArtifactPreview(conversationId, artifact, onReadArtifact)
+      .then((result) => {
+        if (!cancelled) setPreview(result);
+      })
+      .catch((error) => {
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : '读取产物失败');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [artifact, conversationId, onReadArtifact]);
 
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
@@ -88,49 +131,100 @@ function WebPreviewArtifactCard({
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <ArtifactActionButton label="刷新" onClick={() => onArtifactAction(artifact, 'preview')}>
-            <RefreshCcw className="h-4 w-4" />
-          </ArtifactActionButton>
           <ArtifactActionButton label="预览" onClick={() => onArtifactAction(artifact, 'preview')}>
             <ExternalLink className="h-4 w-4" />
           </ArtifactActionButton>
         </div>
       </div>
-      <button
-        type="button"
+      <div
+        role="button"
+        tabIndex={0}
         onClick={() => onArtifactAction(artifact, 'preview')}
-        className="group/web-preview relative block aspect-video w-full overflow-hidden bg-gradient-to-br from-slate-50 via-white to-cyan-50 text-left"
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          onArtifactAction(artifact, 'preview');
+        }}
+        className="relative block aspect-video w-full overflow-hidden bg-white text-left"
       >
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_15%,rgba(34,211,238,0.20),transparent_30%),radial-gradient(circle_at_78%_24%,rgba(59,130,246,0.16),transparent_28%)]" />
-        <div className="absolute left-5 right-5 top-5 flex items-center justify-between rounded-md border border-white/80 bg-white/85 px-3 py-2 shadow-sm backdrop-blur">
-          <div className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-red-400" />
-            <span className="h-2 w-2 rounded-full bg-amber-400" />
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
-          </div>
-          <span className="max-w-[56%] truncate font-mono text-[10px] text-slate-400">{artifact.path}</span>
-        </div>
-        <div className="relative flex h-full items-center justify-center px-6 pt-10">
-          <div className="w-full max-w-md rounded-lg border border-white/80 bg-white/90 p-5 text-center shadow-xl shadow-cyan-950/10 backdrop-blur transition-transform group-hover/web-preview:scale-[1.01]">
-            <div className="mx-auto mb-3 flex h-9 w-9 items-center justify-center rounded-lg bg-cyan-100 text-cyan-700">
-              <Globe2 className="h-4 w-4" />
-            </div>
-            <div className="truncate text-lg font-semibold text-slate-950">{artifact.title}</div>
-            <div className="mx-auto mt-2 max-w-xs truncate text-xs text-slate-500">{artifact.description || meta.description}</div>
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              <span className="h-12 rounded-md bg-gradient-to-br from-cyan-300 to-blue-500" />
-              <span className="h-12 rounded-md bg-gradient-to-br from-violet-300 to-fuchsia-500" />
-              <span className="h-12 rounded-md bg-gradient-to-br from-emerald-300 to-teal-500" />
-            </div>
-          </div>
-        </div>
-      </button>
+        <ArtifactCardPreview
+          artifact={artifact}
+          preview={preview}
+          loading={loading}
+          loadError={loadError}
+        />
+      </div>
       <div className="flex items-center justify-between gap-3 border-t border-border bg-muted/60 px-4 py-3">
-        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{artifact.path}</span>
+        <span aria-hidden="true" />
         <div className="flex shrink-0 items-center gap-2">
-          <ArtifactPrimaryButton label="预览" onClick={() => onArtifactAction(artifact, 'preview')} />
+          <ArtifactPrimaryButton label="编辑" onClick={() => onArtifactAction(artifact, 'edit')}>
+            <Edit3 className="h-3.5 w-3.5" />
+          </ArtifactPrimaryButton>
         </div>
       </div>
+    </div>
+  );
+}
+
+function ArtifactCardPreview({
+  artifact,
+  preview,
+  loading,
+  loadError,
+}: {
+  artifact: ParsedArtifact;
+  preview: {
+    artifact: ParsedArtifact;
+    content: ArtifactContent;
+    renderType: ParsedArtifactType;
+  } | null;
+  loading: boolean;
+  loadError: string;
+}) {
+  if (loading) {
+    return (
+      <div className="flex h-full items-center justify-center bg-slate-50 text-sm text-slate-500">
+        正在读取产物...
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex h-full items-center justify-center bg-slate-50 p-6">
+        <div className="max-w-sm text-center">
+          <div className="text-sm font-medium text-red-700">产物读取失败</div>
+          <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-500">{loadError}</p>
+          <p className="mt-3 truncate font-mono text-[11px] text-slate-400">{artifact.path}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (preview?.renderType === 'html') {
+    return (
+      <iframe
+        title={preview.artifact.title}
+        srcDoc={preview.content.content}
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+        className="h-full w-full pointer-events-none border-0 bg-white"
+      />
+    );
+  }
+
+  if (preview?.renderType === 'markdown') {
+    return (
+      <div className="h-full overflow-hidden bg-white">
+        <div className="origin-top-left scale-[0.86] px-3 py-2 [width:116%]">
+          <MarkdownMessage content={preview.content.content} />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full items-center justify-center bg-slate-50 text-sm text-slate-500">
+      暂不支持该产物预览
     </div>
   );
 }
@@ -234,13 +328,22 @@ function ArtifactActionButton({
   );
 }
 
-function ArtifactPrimaryButton({ label, onClick }: { label: string; onClick: () => void }) {
+function ArtifactPrimaryButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children?: ReactNode;
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
+      {children}
       {label}
     </button>
   );

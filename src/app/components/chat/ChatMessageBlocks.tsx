@@ -599,6 +599,8 @@ export function RunBlock({
           {artifacts.length > 0 ? (
             <ArtifactMessageBubble
               artifacts={artifacts}
+              conversationId={conversationId}
+              onReadArtifact={onReadArtifact}
               onArtifactAction={onArtifactAction}
             />
           ) : null}
