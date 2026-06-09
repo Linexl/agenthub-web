@@ -15,7 +15,7 @@ export function RightPanelToggle({ open, onToggle }: RightPanelToggleProps) {
       type="button"
       onClick={onToggle}
       className={cn(
-        'group inline-flex h-9 items-center gap-2 rounded-lg border px-2.5 text-sm font-medium shadow-sm outline-none transition-all duration-200',
+        'group inline-flex h-9 w-9 items-center justify-center rounded-lg border shadow-sm outline-none transition-all duration-200',
         'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
         open
           ? 'border-border bg-muted/70 text-foreground hover:border-border/80 hover:bg-accent'
@@ -23,7 +23,6 @@ export function RightPanelToggle({ open, onToggle }: RightPanelToggleProps) {
       )}
       aria-pressed={open}
       aria-label={label}
-      title={label}
     >
       <span
         className={cn(
@@ -33,7 +32,6 @@ export function RightPanelToggle({ open, onToggle }: RightPanelToggleProps) {
       >
         <Icon className="h-3.5 w-3.5" />
       </span>
-      <span className="hidden sm:inline">{label}</span>
     </button>
   );
 }
