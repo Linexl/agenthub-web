@@ -19,7 +19,7 @@ export function FilesTab({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 px-4 py-3">
+      <div className="shrink-0 px-4 pb-1 pt-3">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h3 className="text-sm font-semibold leading-none">Changed Files</h3>
@@ -32,7 +32,7 @@ export function FilesTab({
           ) : null}
         </div>
       </div>
-      <div className="chat-scrollbar min-h-0 flex-1 overflow-auto p-4">
+      <div className="chat-scrollbar min-h-0 flex-1 overflow-auto px-4 pb-4 pt-1">
         {loading && !tree ? (
           <Empty text="正在加载文件树..." />
         ) : !tree || tree.tree.length === 0 ? (
@@ -57,9 +57,9 @@ function Empty({ text }: { text: string }) {
 function formatFileChangeSummary(nodes: WorkspaceTreeNode[]) {
   const counts = countFileChanges(nodes);
   const items = [];
-  if (counts.modified) items.push(`${counts.modified} 文件修改`);
-  if (counts.added) items.push(`${counts.added} 文件增加`);
-  if (counts.deleted) items.push(`${counts.deleted} 文件删除`);
+  if (counts.modified) items.push(`${counts.modified} files modified`);
+  if (counts.added) items.push(`${counts.added} files added`);
+  if (counts.deleted) items.push(`${counts.deleted} files deleted`);
   return items;
 }
 
