@@ -10,6 +10,7 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
   const containerRef = useRef<HTMLDivElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const successfulRenderKeyRef = useRef('');
+  const [pptxBuffer, setPptxBuffer] = useState<ArrayBuffer | null>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -36,32 +37,59 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
   }, []);
 
   useEffect(() => {
+    if (!src) {
+      setPptxBuffer(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+    const abortController = new AbortController();
+
+    successfulRenderKeyRef.current = '';
+    setPptxBuffer(null);
+    setLoading(true);
+    setError('');
+
+    fetch(src, { signal: abortController.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then((buffer) => {
+        if (!cancelled) setPptxBuffer(buffer);
+      })
+      .catch((fetchError) => {
+        if (cancelled || abortController.signal.aborted) return;
+        setError(fetchError instanceof Error ? fetchError.message : 'PPTX 文件读取失败');
+        setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      abortController.abort();
+    };
+  }, [src]);
+
+  useEffect(() => {
     const wrapper = wrapperRef.current;
-    if (!wrapper || !src || viewport.width < 80 || viewport.height < 80) return undefined;
+    if (!wrapper || !src || !pptxBuffer || viewport.width < 80 || viewport.height < 80) return undefined;
 
     let cancelled = false;
     let previewer: { preview(file: ArrayBuffer): Promise<unknown>; destroy(): void } | null = null;
-    const abortController = new AbortController();
-    const renderKey = `${src}::${mode}`;
+    const renderKey = `${src}::${mode}::${viewport.width}`;
     if (successfulRenderKeyRef.current === renderKey && wrapper.childElementCount > 0) return undefined;
 
     setLoading(true);
     setError('');
     wrapper.innerHTML = '';
 
-    Promise.all([
-      import('pptx-preview'),
-      fetch(src, { signal: abortController.signal }).then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.arrayBuffer();
-      }),
-    ])
-      .then(([pptxPreview, buffer]) => {
+    import('pptx-preview')
+      .then((pptxPreview) => {
         if (cancelled || !wrapperRef.current) return;
         const width = Math.max(320, viewport.width);
         const viewHeight = Math.max(240, viewport.height);
         previewer = pptxPreview.init(wrapperRef.current, { width, height: viewHeight, mode });
-        return previewer.preview(buffer).then(() => {
+        return previewer.preview(pptxBuffer.slice(0)).then(() => {
           if (!cancelled) {
             successfulRenderKeyRef.current = renderKey;
             normalizeRenderedPptx(wrapperRef.current);
@@ -69,7 +97,7 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
         });
       })
       .catch((renderError) => {
-        if (cancelled || abortController.signal.aborted) return;
+        if (cancelled) return;
         successfulRenderKeyRef.current = '';
         setError(renderError instanceof Error ? renderError.message : 'PPTX 预览失败');
       })
@@ -79,11 +107,10 @@ export function PptxPreview({ src, mode = 'list', height = '100%' }: PptxPreview
 
     return () => {
       cancelled = true;
-      abortController.abort();
       previewer?.destroy();
       if (successfulRenderKeyRef.current !== renderKey) wrapper.innerHTML = '';
     };
-  }, [mode, src, viewport.width]);
+  }, [mode, pptxBuffer, src, viewport.height, viewport.width]);
 
   return (
     <div ref={containerRef} className="relative h-full w-full overflow-auto bg-white" style={{ height }}>
