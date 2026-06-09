@@ -141,7 +141,7 @@ function IconButton({
   );
 }
 
-function ChangeBadge({
+export function ChangeBadge({
   change,
   deleted,
   compact,

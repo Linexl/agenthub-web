@@ -1,5 +1,6 @@
 import { GitCompare, RotateCcw } from 'lucide-react';
 import type { WorkspaceVersion, WorkspaceVersionsResponse } from '../../types';
+import { ChangeBadge } from './WorkspaceTree';
 
 export function HistoryTab({
   versions,
@@ -17,29 +18,28 @@ export function HistoryTab({
 
   return (
     <div className="h-full overflow-auto p-3">
-      <div className="space-y-2">
+      <div className="space-y-1">
         {versions.versions.map((version) => (
-          <div key={version.id} className="rounded-md border border-border bg-background p-3">
-            <div className="mb-2 flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold">{version.label}</span>
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{kindLabel(version.kind)}</span>
-                </div>
-                <div className="mt-1 truncate text-sm">{version.title}</div>
-                <div className="mt-1 text-xs text-muted-foreground">{new Date(version.createdAt).toLocaleString()}</div>
-              </div>
-              <div className="shrink-0 text-right font-mono text-[11px]">
-                <span className="text-emerald-600">+{version.summary.additions}</span>
-                <span className="text-muted-foreground"> </span>
-                <span className="text-red-600">-{version.summary.deletions}</span>
-              </div>
+          <div
+            key={version.id}
+            className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-1.5 transition-colors hover:bg-accent"
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="shrink-0 text-sm font-semibold">{version.label}</span>
+              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                {kindLabel(version.kind)}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-sm">{version.title}</span>
+              <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
+                {new Date(version.createdAt).toLocaleString()}
+              </span>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <ChangeBadge change={versionSummaryChange(version)} />
+            <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={() => onViewDiff(version)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-accent"
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs font-medium hover:bg-accent"
               >
                 <GitCompare className="h-3.5 w-3.5" />
                 查看 Diff
@@ -48,7 +48,7 @@ export function HistoryTab({
                 type="button"
                 disabled={version.id === versions.currentVersionId}
                 onClick={() => onRollback(version.id)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-xs font-medium hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 回滚
@@ -59,6 +59,14 @@ export function HistoryTab({
       </div>
     </div>
   );
+}
+
+function versionSummaryChange(version: WorkspaceVersion) {
+  return {
+    status: 'modified' as const,
+    additions: version.summary.additions,
+    deletions: version.summary.deletions,
+  };
 }
 
 function kindLabel(kind: WorkspaceVersion['kind']) {
