@@ -443,7 +443,6 @@ export function RunBlock({
   onRegenerate,
   onToggleContextPin,
   messageLabel,
-  allAgentsStopped,
 }: {
   run: AgentRunView;
   backendPrompt?: BackendPromptDebug;
@@ -459,7 +458,6 @@ export function RunBlock({
   onRegenerate?: () => void;
   onToggleContextPin: (params: { conversationId: string; turnId: string; runId?: string }) => void;
   messageLabel?: string;
-  allAgentsStopped: boolean;
 }) {
   const hasThought = showThoughtProcess && Boolean(run.thoughtContent.trim());
   const hasContent = Boolean(run.content.trim());
@@ -601,7 +599,6 @@ export function RunBlock({
           {artifacts.length > 0 ? (
             <ArtifactMessageBubble
               artifacts={artifacts}
-              showCodeArtifacts={allAgentsStopped}
               onArtifactAction={onArtifactAction}
             />
           ) : null}

@@ -79,6 +79,7 @@ export type LocalTurn = {
   mentionedAgentIds?: string[];
   targetAgentIds?: string[];
   dispatches?: OrchestratorDispatch[];
+  diffCard?: TurnDiffCard;
   runs: AgentRunView[];
   createdAt: string;
   pinnedContextAt?: string;
@@ -189,6 +190,14 @@ export type WorkspaceDiffFile = {
   binary?: boolean;
   truncated?: boolean;
   diff: string;
+};
+
+export type TurnDiffCard = {
+  file: WorkspaceDiffFile;
+  summary: WorkspaceChangeSummary;
+  baseVersionId?: string;
+  targetVersionId?: string;
+  updatedAt: string;
 };
 
 export type WorkspaceFileContent = ArtifactContent & {

@@ -5,6 +5,7 @@ import { AGENTS } from '../../agenthub';
 import { formatElapsedTime } from '../../time';
 import type { ArtifactAction, ArtifactContent, ChatSession, CustomAgent, SettingsState } from '../../types';
 import type { ParsedArtifact } from './Artifacts';
+import { TurnDiffArtifactCard } from './Artifacts';
 import { RunBlock, UserTurnBlock } from './ChatMessageBlocks';
 import type { QuoteDraft } from './types';
 
@@ -129,14 +130,6 @@ export function ChatMessageList({
             const hideUserTurn =
               (turn.kind === 'dispatch' && !turn.userMessage && !turn.attachments?.length) ||
               (turn.kind === 'orchestrator' && !turn.userMessage && !turn.dispatches?.length);
-            const allAgentsStopped = !session.turns.some((sessionTurn) =>
-              sessionTurn.runs.some((run) => run.status === 'running') || (
-                sessionTurn.kind !== 'orchestrator' &&
-                sessionTurn.kind !== 'system' &&
-                sessionTurn.targetAgentIds?.length !== 0 &&
-                sessionTurn.runs.length === 0
-              ),
-            );
             return (
               <section key={turn.id} className="space-y-4 px-11">
                 {hideUserTurn ? null : (
@@ -189,11 +182,16 @@ export function ChatMessageList({
                         onRegenerate={() => onRegenerateRun({ conversationId: session.id, turnId: turn.id, runId: run.runId })}
                         onToggleContextPin={onToggleMessageContextPin}
                         messageLabel={resolveRunLabel(run.agent, customAgents)}
-                        allAgentsStopped={allAgentsStopped}
                       />
                     ))
                   )}
                 </div>
+                {turn.diffCard ? (
+                  <TurnDiffArtifactCard
+                    diffCard={turn.diffCard}
+                    onOpenDiff={(path) => onArtifactAction(createDiffArtifact(path), 'diff')}
+                  />
+                ) : null}
               </section>
             );
           })
@@ -221,4 +219,14 @@ function normalizeQuoteText(text: string) {
 
 function resolveRunLabel(agentId: string, customAgents: CustomAgent[]) {
   return customAgents.find((agent) => agent.id === agentId)?.name || AGENTS.find((agent) => agent.id === agentId)?.name || agentId || 'Agent';
+}
+
+function createDiffArtifact(path: string): ParsedArtifact {
+  const filename = path.split(/[?#]/)[0].split('/').filter(Boolean).pop() || path;
+  return {
+    id: `diff:${path}`,
+    type: 'code',
+    title: filename,
+    path,
+  };
 }

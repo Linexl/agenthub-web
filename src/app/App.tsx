@@ -4,7 +4,7 @@ import { ChatArea } from './components/ChatArea';
 import { RightPanel } from './components/RightPanel';
 import { SettingsPage } from './components/SettingsPage';
 import { AgentsPage } from './components/AgentsPage';
-import { apiBaseUrl, apiUrl, openTurnEventSource, requestJson } from './api';
+import { apiBaseUrl, apiUrl, openTurnEventSource, requestJson, requestWorkspaceDiff } from './api';
 import {
   applyPermissionEvent,
   allMentionableAgents,
@@ -55,6 +55,8 @@ import type {
   AgentSelection,
   RightPanelState,
   SettingsState,
+  TurnDiffCard,
+  WorkspaceDiffFile,
 } from './types';
 import type { ParsedArtifact } from './components/chat/Artifacts';
 
@@ -945,7 +947,7 @@ export default function App() {
     if (action === 'diff') {
       setRightPanelState({
         activeTab: 'diff',
-        diffFilePath: undefined,
+        diffFilePath: artifact.path,
         activeBaseVersionId: undefined,
         activeTargetVersionId: undefined,
       });
@@ -992,6 +994,7 @@ export default function App() {
       source.close();
       eventSourcesRef.current.delete(key);
       requestWorkspaceFiles(conversationId);
+      void loadTurnDiffCard(conversationId, turnId);
       if (options.parseOrchestratorAfterDone) {
         void handleOrchestratorTurnDone(conversationId, turnId);
       } else if (options.orchestrateAfterDone) {
@@ -1003,6 +1006,38 @@ export default function App() {
       source.close();
       eventSourcesRef.current.delete(key);
     };
+  }
+
+  async function loadTurnDiffCard(conversationId: string, turnId: string) {
+    try {
+      const diff = await requestWorkspaceDiff(settings, conversationId);
+      const firstCodeFile = diff.files.find(isCodeDiffFile);
+      const diffCard: TurnDiffCard | undefined = firstCodeFile
+        ? {
+            file: firstCodeFile,
+            summary: diff.summary,
+            baseVersionId: diff.baseVersionId,
+            targetVersionId: diff.targetVersionId,
+            updatedAt: diff.updatedAt,
+          }
+        : undefined;
+
+      setSessions((current) => {
+        const next = current.map((session) => {
+          if (session.id !== conversationId) return session;
+          return {
+            ...session,
+            turns: session.turns.map((turn) =>
+              turn.id === turnId ? { ...turn, diffCard } : turn,
+            ),
+          };
+        });
+        sessionsRef.current = next;
+        return next;
+      });
+    } catch (error) {
+      console.warn('Failed to load turn diff card', error);
+    }
   }
 
   function handleProxyEvent(event: ProxyEvent) {
@@ -1233,6 +1268,16 @@ function isArtifactContent(value: unknown): value is ArtifactContent {
     typeof record.mimeType === 'string' &&
     typeof record.content === 'string'
   );
+}
+
+function isCodeDiffFile(file: WorkspaceDiffFile) {
+  if (file.binary) return false;
+  return isCodePath(file.path);
+}
+
+function isCodePath(path: string) {
+  const cleanPath = path.split(/[?#]/)[0].toLowerCase();
+  return /\.(tsx?|jsx?|css|scss|sass|less|json|mjs|cjs|vue|svelte|py|rs|go|java|kt|swift|php|rb|cs|cpp|cc|cxx|c|hpp|hh|h|sql|yaml|yml|toml|xml|sh|ps1|bat|cmd|html?)$/.test(cleanPath);
 }
 
 function readUploadError(text: string) {
