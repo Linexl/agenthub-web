@@ -44,7 +44,7 @@ export function DiffTab({
         </div>
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-[132px_minmax(0,1fr)] gap-3 px-4 pb-4">
-        <div className="min-h-0 overflow-auto rounded-lg border border-border bg-card p-2">
+        <div className="min-h-0 space-y-1.5 overflow-auto pr-1">
           {diff.files.length === 0 ? (
             <div className="px-2 py-3 text-xs text-muted-foreground">没有文件变更。</div>
           ) : (
@@ -55,10 +55,10 @@ export function DiffTab({
                   key={file.path}
                   type="button"
                   onClick={() => setSelectedFilePath(file.path)}
-                  className={`w-full rounded-md px-2 py-1.5 text-left transition-colors ${
+                  className={`w-full rounded-md border px-2 py-1.5 text-left transition-colors ${
                     selected
-                      ? 'bg-primary/10 text-primary ring-1 ring-primary/20'
-                      : 'text-foreground hover:bg-accent hover:text-accent-foreground'
+                      ? 'border-primary/25 bg-primary/10 text-primary'
+                      : 'border-transparent text-foreground hover:bg-accent hover:text-accent-foreground'
                   }`}
                   aria-current={selected ? 'true' : undefined}
                 >
