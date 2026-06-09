@@ -282,7 +282,7 @@ export default function App() {
       if (item.id !== params.conversationId) return item;
       const withoutCurrentRun = removeRunFromSession(item, params.turnId, params.runId);
       return appendUserTurn(
-        withoutCurrentRun,
+        clearSessionDiffCards(withoutCurrentRun),
         '',
         [agentSnapshot.agentId],
         turnId,
@@ -554,7 +554,7 @@ export default function App() {
     if (groupModeWithoutMention) {
       updateSessions((current) => current.map((item) =>
         item.id === targetSession.id
-          ? appendUserTurn(item, trimmed, [], turnId, updatedAt, {
+          ? appendUserTurn(clearSessionDiffCards(item), trimmed, [], turnId, updatedAt, {
               agents: [],
               prompt: trimmed,
               userPrompt: trimmed,
@@ -599,9 +599,9 @@ export default function App() {
       currentTime: updatedAt,
     });
 
-    setSessions((current) => current.map((item) =>
+    updateSessions((current) => current.map((item) =>
       item.id === targetSession.id
-        ? appendUserTurn(item, trimmed, targetAgentIds, turnId, updatedAt, {
+        ? appendUserTurn(clearSessionDiffCards(item), trimmed, targetAgentIds, turnId, updatedAt, {
             agents: promptPlan.agents,
             prompt: promptPlan.prompt,
             userPrompt: trimmed,
@@ -661,6 +661,7 @@ export default function App() {
     const dispatchRound = (completedTurn.dispatchRound || 0) + 1;
     if (dispatchRound > settings.orchestrator.maxDispatchRounds) {
       appendSystemTurn(conversationId, `Orchestrator 调度已停止：超过最大调度轮数 ${settings.orchestrator.maxDispatchRounds}。`, originTurnId, dispatchRound);
+      void loadTurnDiffCard(conversationId, originTurnId);
       return;
     }
 
@@ -668,7 +669,10 @@ export default function App() {
     const dispatchableAgents = introducedAgentIds
       .map((id) => resolveDispatchableAgent(id, customAgents))
       .filter((agent): agent is MentionableAgent => Boolean(agent));
-    if (dispatchableAgents.length === 0) return;
+    if (dispatchableAgents.length === 0) {
+      void loadTurnDiffCard(conversationId, originTurnId);
+      return;
+    }
 
     const turnId = createId('turn');
     const updatedAt = new Date().toISOString();
@@ -717,6 +721,7 @@ export default function App() {
       openTurnStream(conversationId, turnId, response.streamUrl, { parseOrchestratorAfterDone: true });
     } catch (error) {
       appendSystemTurn(conversationId, `Orchestrator 调度请求失败：${error instanceof Error ? error.message : String(error)}`, originTurnId, dispatchRound);
+      void loadTurnDiffCard(conversationId, originTurnId);
     }
   }
 
@@ -736,6 +741,7 @@ export default function App() {
         turn.originTurnId || orchestratorTurnId,
         turn.dispatchRound,
       );
+      void loadTurnDiffCard(conversationId, turn.originTurnId || orchestratorTurnId);
       return;
     }
 
@@ -760,7 +766,10 @@ export default function App() {
     if (output.display) {
       appendOrchestratorDisplay(conversationId, orchestratorTurnId, displayMessage, validDispatches.map((item) => item.dispatch));
     }
-    if (validDispatches.length === 0) return;
+    if (validDispatches.length === 0) {
+      void loadTurnDiffCard(conversationId, originTurnId);
+      return;
+    }
     await runDispatchTurn(conversationId, originTurnId, dispatchRound, validDispatches);
   }
 
@@ -1010,11 +1019,12 @@ export default function App() {
       source.close();
       eventSourcesRef.current.delete(key);
       requestWorkspaceFiles(conversationId);
-      void loadTurnDiffCard(conversationId, turnId);
       if (options.parseOrchestratorAfterDone) {
         void handleOrchestratorTurnDone(conversationId, turnId);
       } else if (options.orchestrateAfterDone) {
         void runOrchestrator(conversationId, turnId);
+      } else {
+        void loadTurnDiffCard(conversationId, turnId);
       }
     });
     source.onerror = () => {
@@ -1038,19 +1048,11 @@ export default function App() {
           }
         : undefined;
 
-      setSessions((current) => {
-        const next = current.map((session) => {
-          if (session.id !== conversationId) return session;
-          return {
-            ...session,
-            turns: session.turns.map((turn) =>
-              turn.id === turnId ? { ...turn, diffCard } : turn,
-            ),
-          };
-        });
-        sessionsRef.current = next;
-        return next;
-      });
+      updateSessions((current) => current.map((session) =>
+        session.id === conversationId
+          ? attachDiffCardToTurn(session, turnId, diffCard)
+          : session,
+      ));
     } catch (error) {
       console.warn('Failed to load turn diff card', error);
     }
@@ -1346,6 +1348,32 @@ function appendUserTurn(
         createdAt,
       },
     ],
+  };
+}
+
+function clearSessionDiffCards(session: ChatSession): ChatSession {
+  if (!session.turns.some((turn) => turn.diffCard)) return session;
+  return {
+    ...session,
+    turns: session.turns.map((turn) =>
+      turn.diffCard ? { ...turn, diffCard: undefined } : turn,
+    ),
+  };
+}
+
+function attachDiffCardToTurn(session: ChatSession, turnId: string, diffCard: TurnDiffCard | undefined): ChatSession {
+  const targetIndex = session.turns.findIndex((turn) => turn.id === turnId);
+  if (targetIndex < 0) return session;
+  const hasNewUserTurn = session.turns
+    .slice(targetIndex + 1)
+    .some((turn) => turn.kind === 'user' && Boolean(turn.userMessage || turn.attachments?.length));
+  if (hasNewUserTurn) return session;
+
+  return {
+    ...session,
+    turns: session.turns.map((turn) =>
+      turn.id === turnId ? { ...turn, diffCard } : turn,
+    ),
   };
 }
 
