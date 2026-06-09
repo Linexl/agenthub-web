@@ -57,8 +57,6 @@ type ChatAreaProps = {
   onToggleRightPanel: () => void;
   onSelectAgent: (selection: AgentSelection) => void;
   onRenameSession: (sessionId: string, title: string) => void;
-  messageScrollTop?: number;
-  onMessageScrollPositionChange: (sessionId: string, scrollTop: number) => void;
 };
 
 export function ChatArea({
@@ -83,8 +81,6 @@ export function ChatArea({
   onToggleRightPanel,
   onSelectAgent,
   onRenameSession,
-  messageScrollTop,
-  onMessageScrollPositionChange,
 }: ChatAreaProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const nowMs = useNowTicker();
@@ -133,8 +129,6 @@ export function ChatArea({
   } = useSessionTitleEditing({ session, onRenameSession });
   const { messagesScrollRef, handleMessagesScroll } = useChatScroll({
     session,
-    messageScrollTop,
-    onMessageScrollPositionChange,
   });
   const {
     attachmentDrafts,

@@ -72,9 +72,6 @@ export default function App() {
     const savedSession = initialSessions.find((session) => session.id === savedSessionId && !session.archivedAt);
     return savedSession?.id || orderSessions(initialSessions).find((session) => !session.archivedAt)?.id || '';
   });
-  const [messageScrollPositions, setMessageScrollPositions] = useState<Record<string, number>>(
-    () => initialChatUiStateRef.current?.messageScrollPositions || {},
-  );
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('disconnected');
   const [connectionError, setConnectionError] = useState('');
   const [mainView, setMainView] = useState<'chat' | 'agents' | 'settings'>('chat');
@@ -126,9 +123,8 @@ export default function App() {
   useEffect(() => {
     saveChatUiState({
       activeSessionId: isPersistableSessionId(activeSessionId) ? activeSessionId : '',
-      messageScrollPositions,
     });
-  }, [activeSessionId, messageScrollPositions]);
+  }, [activeSessionId]);
 
   useEffect(() => {
     saveCustomAgents(customAgents);
@@ -327,18 +323,6 @@ export default function App() {
     requestWorkspaceFiles(sessionId);
   }
 
-  function saveMessageScrollPosition(sessionId: string, scrollTop: number) {
-    if (!isPersistableSessionId(sessionId)) return;
-    setMessageScrollPositions((current) => {
-      const nextScrollTop = Math.max(0, Math.floor(scrollTop));
-      if (current[sessionId] === nextScrollTop) return current;
-      return {
-        ...current,
-        [sessionId]: nextScrollTop,
-      };
-    });
-  }
-
   function markSessionRead(sessionId: string) {
     setSessions((current) =>
       current.map((session) =>
@@ -357,7 +341,6 @@ export default function App() {
       }
       return next;
     });
-    setMessageScrollPositions((current) => omitRecordKey(current, sessionId));
   }
 
   function archiveSession(sessionId: string) {
@@ -373,7 +356,6 @@ export default function App() {
       }
       return next;
     });
-    setMessageScrollPositions((current) => omitRecordKey(current, sessionId));
   }
 
   function restoreSession(sessionId: string) {
@@ -1059,8 +1041,6 @@ export default function App() {
           onToggleRightPanel={() => setRightPanelOpen((open) => !open)}
           onSelectAgent={selectAgent}
           onRenameSession={renameSession}
-          messageScrollTop={activeSession?.id ? messageScrollPositions[activeSession.id] : undefined}
-          onMessageScrollPositionChange={saveMessageScrollPosition}
         />
       )}
       {mainView === 'chat' && rightPanelOpen ? (
@@ -1357,11 +1337,4 @@ function orderArchivedSessions(sessions: ChatSession[]) {
 
 function isPersistableSessionId(sessionId: string) {
   return Boolean(sessionId && sessionId !== DRAFT_SESSION_ID && !sessionId.startsWith('pending_'));
-}
-
-function omitRecordKey<T>(record: Record<string, T>, key: string) {
-  if (!(key in record)) return record;
-  const next = { ...record };
-  delete next[key];
-  return next;
 }

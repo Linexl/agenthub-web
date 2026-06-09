@@ -18,7 +18,6 @@ const LEGACY_SESSIONS_KEY = 'agenthub.sessions.v1';
 
 export type ChatUiState = {
   activeSessionId: string;
-  messageScrollPositions: Record<string, number>;
 };
 
 export function loadSessions(): ChatSession[] {
@@ -88,26 +87,13 @@ export function saveChatUiState(state: ChatUiState) {
 function createEmptyChatUiState(): ChatUiState {
   return {
     activeSessionId: '',
-    messageScrollPositions: {},
   };
 }
 
 function normalizeChatUiState(value: unknown): ChatUiState {
   const record = asRecord(value);
-  const rawScrollPositions = asRecord(record?.messageScrollPositions);
-  const messageScrollPositions: Record<string, number> = {};
-
-  if (rawScrollPositions) {
-    Object.entries(rawScrollPositions).forEach(([sessionId, scrollTop]) => {
-      if (typeof sessionId !== 'string' || !sessionId.trim()) return;
-      if (typeof scrollTop !== 'number' || !Number.isFinite(scrollTop)) return;
-      messageScrollPositions[sessionId] = Math.max(0, Math.floor(scrollTop));
-    });
-  }
-
   return {
     activeSessionId: typeof record?.activeSessionId === 'string' ? record.activeSessionId : '',
-    messageScrollPositions,
   };
 }
 
