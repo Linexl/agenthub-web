@@ -3,16 +3,19 @@ import {
   Bot,
   Check,
   Copy,
+  FileText,
+  KeyRound,
   Pencil,
   Lock,
+  PenLine,
   Plus,
   Save,
-  Settings,
-  ShieldCheck,
+  Terminal,
   Trash2,
 } from 'lucide-react';
 import { AGENTS, DEFAULT_AGENT_ID, createId, getDefaultAgentId } from '../agenthub';
 import type { AgentOption, CustomAgent, SettingsState } from '../types';
+import { MOCK_AGENT_TOOL_IDS } from '../agentTools';
 import {
   CustomAgentAvatar,
   customAgentAvatarColors,
@@ -47,16 +50,12 @@ function findBaseAgent(id: string): AgentOption {
   return AGENTS.find((agent) => agent.id === id) || AGENTS[0];
 }
 
-function toolLabel(tool: string) {
-  const labels: Record<string, string> = {
-    'read-files': '读取文件',
-    'write-files': '写入文件',
-    'run-shell': '运行命令',
-    'apply-patch': '应用补丁',
-    'request-approval': '权限申请',
-  };
-  return labels[tool] || tool;
-}
+const MOCK_AGENT_TOOLS = [
+  { id: 'read-files', label: '读取文件', description: '浏览工作区内容', icon: FileText },
+  { id: 'write-files', label: '写入文件', description: '创建或修改文件', icon: PenLine },
+  { id: 'run-shell', label: '运行命令', description: '执行项目命令', icon: Terminal },
+  { id: 'request-approval', label: '权限申请', description: '发起操作确认', icon: KeyRound },
+].filter((tool) => MOCK_AGENT_TOOL_IDS.includes(tool.id));
 
 function permissionLabel(permission?: AgentOption['permissionBoundary']) {
   if (permission === 'full-access') return '完整访问';
@@ -87,7 +86,7 @@ export function AgentsPage({
     : findBaseAgent(selectedCustomAgent?.baseAgentId || settings.orchestrator.baseAgentId || AGENTS[0].id);
   const selectedAgentName = selectedCustomAgent?.name || selectedBaseAgent.name;
   const selectedAgentDescription = selectedCustomAgent?.description || selectedBaseAgent.description;
-  const selectedTools = selectedCustomAgent?.enabledTools || selectedBaseAgent.defaultTools || [];
+  const selectedTools = MOCK_AGENT_TOOL_IDS;
   const selectedAgentId = selectedCustomAgent?.id || selectedBaseAgent.id;
 
   const defaultAgentId = getDefaultAgentId(settings.selectedAgents);
@@ -113,7 +112,7 @@ export function AgentsPage({
       avatarIcon: customAgentAvatarIcons[customAgents.length % customAgentAvatarIcons.length].id,
       avatarColor: customAgentAvatarColors[customAgents.length % customAgentAvatarColors.length],
       systemPrompt: '',
-      enabledTools: baseAgent.defaultTools || [],
+      enabledTools: [...MOCK_AGENT_TOOL_IDS],
       defaultSelected: false,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -136,16 +135,14 @@ export function AgentsPage({
 
   function changeCustomAgentBase(agentId: string, baseAgentId: string) {
     const baseAgent = findBaseAgent(baseAgentId);
-    const availableTools = baseAgent.availableTools || [];
 
     onCustomAgentsChange(customAgents.map((agent) => {
       if (agent.id !== agentId) return agent;
 
-      const enabledTools = agent.enabledTools.filter((tool) => availableTools.includes(tool));
       return {
         ...agent,
         baseAgentId: baseAgent.id,
-        enabledTools: enabledTools.length > 0 ? enabledTools : baseAgent.defaultTools || [],
+        enabledTools: [...MOCK_AGENT_TOOL_IDS],
         updatedAt: new Date().toISOString(),
       };
     }));
@@ -314,33 +311,34 @@ export function AgentsPage({
               <div className="mb-3 flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-semibold">工具能力</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">自定义 Agent 只能选择基础 Agent 可用工具的子集。</p>
+                  <p className="mt-1 text-sm text-muted-foreground">当前使用统一 mock 能力，所有 Agent 默认启用。</p>
                 </div>
                 <span className="rounded bg-muted px-2 py-1 text-xs text-muted-foreground">
                   {permissionLabel(selectedBaseAgent.permissionBoundary)}
                 </span>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                {(selectedBaseAgent.availableTools || []).map((tool) => {
-                  const enabled = selectedTools.includes(tool);
+                {MOCK_AGENT_TOOLS.map((tool) => {
+                  const Icon = tool.icon;
                   return (
                     <button
-                      key={tool}
+                      key={tool.id}
                       type="button"
-                      disabled={!selectedCustomAgent}
-                      onClick={() => {
-                        if (!selectedCustomAgent) return;
-                        const next = enabled
-                          ? selectedCustomAgent.enabledTools.filter((item) => item !== tool)
-                          : [...selectedCustomAgent.enabledTools, tool];
-                        patchCustomAgent(selectedCustomAgent.id, { enabledTools: next });
-                      }}
-                      className={`flex items-center justify-between rounded-lg border px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-70 ${
-                        enabled ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-border bg-background hover:bg-accent'
-                      }`}
+                      disabled
+                      className="flex min-h-14 cursor-default items-center justify-between rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-left text-sm text-blue-700"
                     >
-                      <span>{toolLabel(tool)}</span>
-                      {enabled ? <Check className="h-4 w-4" /> : null}
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white text-blue-600 shadow-sm">
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block font-medium">{tool.label}</span>
+                          <span className="block text-xs text-blue-600/75">{tool.description}</span>
+                        </span>
+                      </span>
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
+                        <Check className="h-3.5 w-3.5" />
+                      </span>
                     </button>
                   );
                 })}
@@ -373,49 +371,52 @@ export function AgentsPage({
           <div className="rounded-xl border border-border bg-card p-4">
             <div className="mb-4">
               <h3 className="text-sm font-semibold">运行配置预览</h3>
-              <p className="mt-1 text-sm text-muted-foreground">后端运行时应解析为 AgentSnapshot。</p>
+              <p className="mt-1 text-sm text-muted-foreground">用于确认当前 Agent 的基础身份和 mock 工具能力。</p>
             </div>
             <div className="space-y-3">
-              <div className="rounded-lg bg-muted px-3 py-2 text-xs">
-                <div className="mb-1 text-muted-foreground">Base Agent</div>
-                <div className="font-medium">{selectedBaseAgent.name}</div>
-              </div>
-              <div className="rounded-lg bg-muted px-3 py-2 text-xs">
-                <div className="mb-1 text-muted-foreground">Runtime</div>
-                <div className="break-all font-medium">{selectedBaseAgent.runtime}</div>
-              </div>
-              <div className="rounded-lg bg-muted px-3 py-2 text-xs">
-                <div className="mb-1 text-muted-foreground">Provider</div>
-                <div className="font-medium">{selectedBaseAgent.provider}</div>
-              </div>
-              <div className="rounded-lg bg-muted px-3 py-2 text-xs">
-                <div className="mb-1 text-muted-foreground">Tools</div>
-                <div className="flex flex-wrap gap-1">
-                  {selectedTools.map((tool) => (
-                    <span key={tool} className="rounded bg-background px-2 py-0.5">
-                      {toolLabel(tool)}
-                    </span>
-                  ))}
+              <div className="rounded-lg border border-border bg-muted/40 p-3">
+                <div className="flex items-center gap-3">
+                  {selectedCustomAgent ? (
+                    <CustomAgentAvatar
+                      agent={selectedCustomAgent}
+                      className="h-10 w-10 rounded-lg"
+                      iconClassName="h-4 w-4 text-white"
+                    />
+                  ) : (
+                    <BaseAgentLogo agentId={selectedBaseAgent.id} className="h-10 w-10 rounded-lg" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold">{selectedAgentName}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">
+                      基于 {selectedBaseAgent.name}
+                    </div>
+                  </div>
                 </div>
               </div>
               <div className="rounded-lg border border-border bg-background p-3">
-                <div className="mb-2 flex items-center gap-2 text-sm font-medium">
-                  <ShieldCheck className="h-4 w-4 text-green-600" />
-                  Prompt 拼接顺序
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-medium">工具能力</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">Mock 数据，全部启用</div>
+                  </div>
+                  <span className="rounded-full bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
+                    {selectedTools.length}/{MOCK_AGENT_TOOLS.length}
+                  </span>
                 </div>
-                <div className="space-y-2 text-xs text-muted-foreground">
-                  <div>1. 平台安全规则</div>
-                  <div>2. 基础 Agent 默认 System Prompt</div>
-                  <div>3. 用户自定义 System Prompt</div>
-                  <div>4. 会话与工作区上下文</div>
+                <div className="grid gap-2">
+                  {MOCK_AGENT_TOOLS.map((tool) => {
+                    const Icon = tool.icon;
+                    return (
+                      <div key={tool.id} className="flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-2 text-sm">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                          <span className="truncate">{tool.label}</span>
+                        </span>
+                        <Check className="h-4 w-4 shrink-0 text-green-600" />
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
-              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                <div className="mb-1 flex items-center gap-2 font-medium">
-                  <Settings className="h-4 w-4" />
-                  协议提示
-                </div>
-                当前前端会把自定义 Agent 映射为基础 Agent id 发送，以兼容现有后端。后端支持后可直接消费自定义 Agent 快照。
               </div>
             </div>
 

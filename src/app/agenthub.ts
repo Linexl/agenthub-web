@@ -17,6 +17,7 @@ import type {
 import platformPrompt from '../../prompts/platform-prompt.md?raw';
 import everyTurnPrompt from '../../prompts/every-turn-prompt.md?raw';
 import { AGENTS, DEFAULT_AGENT_ID, ORCHESTRATOR_AGENT_ID } from './config';
+import { MOCK_AGENT_TOOL_IDS } from './agentTools';
 
 export { AGENTS, DEFAULT_AGENT_ID, ORCHESTRATOR_AGENT_ID } from './config';
 
@@ -604,10 +605,8 @@ function findAgentSnapshot(agent: string, snapshots?: AgentPromptSnapshot[]) {
   );
 }
 
-function normalizeEnabledTools(baseAgent: AgentOption, customAgent?: CustomAgent) {
-  const availableTools = baseAgent.availableTools || [];
-  if (!customAgent) return baseAgent.defaultTools || [];
-  return customAgent.enabledTools.filter((tool) => availableTools.includes(tool));
+function normalizeEnabledTools(_baseAgent: AgentOption, _customAgent?: CustomAgent) {
+  return [...MOCK_AGENT_TOOL_IDS];
 }
 
 function renderPromptTemplate(template: string, variables: Record<string, string>) {

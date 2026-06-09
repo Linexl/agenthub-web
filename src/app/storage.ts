@@ -1,4 +1,5 @@
 import { AGENTS, defaultSettings } from './config';
+import { MOCK_AGENT_TOOL_IDS } from './agentTools';
 import { normalizeApiBaseUrl } from './api';
 import type {
   AgentPromptSnapshot,
@@ -219,10 +220,6 @@ function normalizeCustomAgent(value: unknown): CustomAgent | null {
   if (!record || typeof record.id !== 'string' || typeof record.baseAgentId !== 'string') return null;
   const baseAgentId = normalizeAgentId(record.baseAgentId);
   const baseAgent = AGENTS.find((agent) => agent.id === baseAgentId) || AGENTS[0];
-  const availableTools = baseAgent.availableTools || [];
-  const enabledTools = Array.isArray(record.enabledTools)
-    ? record.enabledTools.filter((tool): tool is string => typeof tool === 'string' && availableTools.includes(tool))
-    : baseAgent.defaultTools || [];
   const timestamp = typeof record.createdAt === 'string' ? record.createdAt : new Date().toISOString();
 
   return {
@@ -233,7 +230,7 @@ function normalizeCustomAgent(value: unknown): CustomAgent | null {
     avatarIcon: typeof record.avatarIcon === 'string' ? record.avatarIcon : 'sparkles',
     avatarColor: typeof record.avatarColor === 'string' ? record.avatarColor : 'from-blue-500 to-purple-600',
     systemPrompt: typeof record.systemPrompt === 'string' ? record.systemPrompt : '',
-    enabledTools: enabledTools.length > 0 ? enabledTools : baseAgent.defaultTools || [],
+    enabledTools: [...MOCK_AGENT_TOOL_IDS],
     defaultSelected: Boolean(record.defaultSelected),
     createdAt: timestamp,
     updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : timestamp,
