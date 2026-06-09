@@ -311,7 +311,7 @@ export function AgentsPage({
               <div className="mb-3 flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-semibold">工具能力</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">当前使用统一 mock 能力，所有 Agent 默认启用。</p>
+                  <p className="mt-1 text-sm text-muted-foreground">所有 Agent 当前默认启用以下工具能力。</p>
                 </div>
                 <span className="rounded bg-muted px-2 py-1 text-xs text-muted-foreground">
                   {permissionLabel(selectedBaseAgent.permissionBoundary)}
@@ -325,20 +325,18 @@ export function AgentsPage({
                       key={tool.id}
                       type="button"
                       disabled
-                      className="flex min-h-14 cursor-default items-center justify-between rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-left text-sm text-blue-700"
+                      className="flex items-center justify-between rounded-lg border border-border bg-background px-3 py-2 text-left text-sm disabled:cursor-default disabled:opacity-100"
                     >
                       <span className="flex min-w-0 items-center gap-2">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white text-blue-600 shadow-sm">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
                           <Icon className="h-4 w-4" />
                         </span>
                         <span className="min-w-0">
                           <span className="block font-medium">{tool.label}</span>
-                          <span className="block text-xs text-blue-600/75">{tool.description}</span>
+                          <span className="block text-xs text-muted-foreground">{tool.description}</span>
                         </span>
                       </span>
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white">
-                        <Check className="h-3.5 w-3.5" />
-                      </span>
+                      <Check className="h-4 w-4 shrink-0 text-muted-foreground" />
                     </button>
                   );
                 })}
@@ -371,7 +369,7 @@ export function AgentsPage({
           <div className="rounded-xl border border-border bg-card p-4">
             <div className="mb-4">
               <h3 className="text-sm font-semibold">运行配置预览</h3>
-              <p className="mt-1 text-sm text-muted-foreground">用于确认当前 Agent 的基础身份和 mock 工具能力。</p>
+              <p className="mt-1 text-sm text-muted-foreground">用于确认当前 Agent 的基础身份和工具能力。</p>
             </div>
             <div className="space-y-3">
               <div className="rounded-lg border border-border bg-muted/40 p-3">
@@ -397,7 +395,7 @@ export function AgentsPage({
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <div>
                     <div className="text-sm font-medium">工具能力</div>
-                    <div className="mt-0.5 text-xs text-muted-foreground">Mock 数据，全部启用</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">全部启用</div>
                   </div>
                   <span className="rounded-full bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
                     {selectedTools.length}/{MOCK_AGENT_TOOLS.length}

@@ -10,7 +10,7 @@
     "agents[].provider": "供应方标识，可选值：codex、claude、opencode、openai、local。",
     "agents[].runtime": "显示用运行时名称，也用于文档表达。真正调用 acpx 的基础 Agent id 由 agentPrompts[].baseAgent 传给代理。",
     "agents[].defaultSystemPrompt": "基础 Agent 默认提示词。创建自定义 Agent 和组装 Prompt 时可作为身份说明参考。",
-    "agents[].availableTools": "该基础 Agent 可开放给自定义 Agent 的工具全集。当前界面使用 mock 工具能力：读取文件、写入文件、运行命令、权限申请。",
+    "agents[].availableTools": "该基础 Agent 可开放给自定义 Agent 的工具全集。当前界面统一展示：读取文件、写入文件、运行命令、权限申请。",
     "agents[].defaultTools": "默认启用工具，必须是 availableTools 的子集。",
     "agents[].permissionBoundary": "权限边界，可选值：read-only、workspace-write、full-access。",
     "agents[].builtIn": "是否内置基础 Agent。当前内置 Agent 不允许在界面中直接编辑。",
