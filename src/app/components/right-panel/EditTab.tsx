@@ -1,4 +1,4 @@
-import { Code2, Save } from 'lucide-react';
+import { Braces, Code2, FileCode2, FileText, Hash, Save, ScrollText, TerminalSquare } from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import hljs from 'highlight.js/lib/core';
 import bash from 'highlight.js/lib/languages/bash';
@@ -65,23 +65,22 @@ export function EditTab({
   if (!editor.file.editable) {
     return <Empty text={editor.file.binary ? '二进制文件不可编辑' : '该文件超过大小限制，不可编辑'} path={editor.path} />;
   }
+  const icon = iconForLanguage(language);
+  const directoryPath = parentPath(editor.path);
 
   return (
     <div className="flex h-full flex-col bg-background">
       <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-4">
         <div className="flex min-w-0 items-center gap-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-slate-100">
-            <Code2 className="h-4 w-4" />
+          <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${icon.className}`}>
+            <icon.Icon className="h-4 w-4" />
           </div>
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold">{editor.file.name}</div>
-            <div className="truncate font-mono text-[11px] text-muted-foreground">{editor.path}</div>
+            <div className="truncate font-mono text-[11px] text-muted-foreground">{directoryPath}</div>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <span className="rounded-md border border-border bg-muted px-2 py-1 font-mono text-[11px] text-muted-foreground">
-            {languageLabel(language)}
-          </span>
           <span className={`text-xs ${editor.dirty ? 'text-amber-600' : 'text-muted-foreground'}`}>
             {editor.dirty ? '未保存' : '已保存'}
           </span>
@@ -165,10 +164,27 @@ function languageFromPath(path?: string) {
   return map[extension] || 'plaintext';
 }
 
-function languageLabel(language: string) {
-  if (language === 'xml') return 'HTML/XML';
-  if (language === 'plaintext') return 'TEXT';
-  return language.toUpperCase();
+function parentPath(path?: string) {
+  if (!path) return '当前目录';
+  const normalized = path.replace(/\\/g, '/');
+  const index = normalized.lastIndexOf('/');
+  if (index <= 0) return '当前目录';
+  return normalized.slice(0, index);
+}
+
+function iconForLanguage(language: string) {
+  const icons = {
+    bash: { Icon: TerminalSquare, className: 'bg-slate-900 text-slate-100' },
+    css: { Icon: Hash, className: 'bg-sky-100 text-sky-700' },
+    diff: { Icon: ScrollText, className: 'bg-emerald-100 text-emerald-700' },
+    javascript: { Icon: Braces, className: 'bg-amber-100 text-amber-700' },
+    json: { Icon: Braces, className: 'bg-violet-100 text-violet-700' },
+    markdown: { Icon: FileText, className: 'bg-blue-100 text-blue-700' },
+    python: { Icon: Code2, className: 'bg-yellow-100 text-yellow-700' },
+    typescript: { Icon: Braces, className: 'bg-blue-100 text-blue-700' },
+    xml: { Icon: FileCode2, className: 'bg-orange-100 text-orange-700' },
+  } as const;
+  return icons[language as keyof typeof icons] || { Icon: FileCode2, className: 'bg-slate-100 text-slate-700' };
 }
 
 function escapeHtml(value: string) {
