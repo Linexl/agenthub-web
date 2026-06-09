@@ -176,9 +176,7 @@ export default function App() {
   }, [connectionStatus, activeSession?.id]);
 
   useEffect(() => {
-    setRightPanelState((current) => ({
-      activeTab: current.activeTab,
-    }));
+    setRightPanelState({ activeTab: 'preview' });
   }, [activeSession?.id]);
 
   useEffect(() => {
@@ -325,7 +323,12 @@ export default function App() {
     eventSourcesRef.current.clear();
   }
 
+  function resetRightPanelForSession() {
+    setRightPanelState({ activeTab: 'preview' });
+  }
+
   function newSession() {
+    resetRightPanelForSession();
     setActiveSessionId(DRAFT_SESSION_ID);
     setMainView('chat');
   }
@@ -335,6 +338,7 @@ export default function App() {
   }
 
   function selectSession(sessionId: string) {
+    resetRightPanelForSession();
     setActiveSessionId(sessionId);
     setMainView('chat');
     markSessionRead(sessionId);
@@ -355,6 +359,7 @@ export default function App() {
     setSessions((current) => {
       const next = current.filter((session) => session.id !== sessionId);
       if (sessionId === activeSessionId) {
+        resetRightPanelForSession();
         setActiveSessionId(orderSessions(next).find((session) => !session.archivedAt)?.id || '');
       }
       return next;
@@ -370,6 +375,7 @@ export default function App() {
           : session,
       );
       if (sessionId === activeSessionId) {
+        resetRightPanelForSession();
         setActiveSessionId(orderSessions(next).find((session) => !session.archivedAt)?.id || '');
       }
       return next;
@@ -385,6 +391,7 @@ export default function App() {
           : session,
       ),
     );
+    resetRightPanelForSession();
     setActiveSessionId(sessionId);
     setMainView('chat');
   }
@@ -433,6 +440,7 @@ export default function App() {
       defaultAgentId,
     };
     setSessions((current) => dedupeSessions([session, ...current.filter((item) => item.id !== session.id)]));
+    resetRightPanelForSession();
     setActiveSessionId(session.id);
     requestWorkspaceFiles(session.id);
     return session;
@@ -518,6 +526,7 @@ export default function App() {
           introducedAgentIds: [defaultAgentId],
         };
         setSessions((current) => dedupeSessions([targetSession, ...current.filter((item) => item.id !== targetSession.id)]));
+        resetRightPanelForSession();
         setActiveSessionId(targetSession.id);
       } catch (error) {
         setConnectionError(`无法创建会话：${error instanceof Error ? error.message : String(error)}`);
@@ -997,6 +1006,7 @@ export default function App() {
     if (event.type === 'conversation.created') {
       const createdSession = createSessionFromEvent(event);
       setSessions((current) => dedupeSessions([createdSession, ...current.filter((item) => item.id !== createdSession.id)]));
+      resetRightPanelForSession();
       setActiveSessionId(createdSession.id);
       requestWorkspaceFiles(createdSession.id);
       return;

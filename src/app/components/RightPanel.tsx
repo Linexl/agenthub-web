@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Clock, Code2, Eye, FileText, GitCompare, RefreshCcw } from 'lucide-react';
 import {
   readWorkspaceFile,
@@ -67,6 +67,7 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
   const [versions, setVersions] = useState<WorkspaceVersionsResponse | null>(null);
   const [loading, setLoading] = useState({ summary: false, tree: false, diff: false, versions: false });
   const [error, setError] = useState('');
+  const previousConversationIdRef = useRef(conversationId);
   const [editor, setEditor] = useState<EditorState>({
     content: '',
     originalContent: '',
@@ -91,61 +92,81 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
 
   const loadSummary = useCallback(async () => {
     if (!conversationId) return;
+    const requestConversationId = conversationId;
     setLoading((current) => ({ ...current, summary: true }));
     try {
-      setSummary(await requestWorkspaceSummary(settings, conversationId));
+      const response = await requestWorkspaceSummary(settings, requestConversationId);
+      if (previousConversationIdRef.current !== requestConversationId) return;
+      setSummary(response);
       setError('');
     } catch (loadError) {
+      if (previousConversationIdRef.current !== requestConversationId) return;
       setError(loadError instanceof Error ? loadError.message : String(loadError));
     } finally {
+      if (previousConversationIdRef.current !== requestConversationId) return;
       setLoading((current) => ({ ...current, summary: false }));
     }
   }, [conversationId, settings]);
 
   const loadTree = useCallback(async () => {
     if (!conversationId) return;
+    const requestConversationId = conversationId;
     setLoading((current) => ({ ...current, tree: true }));
     try {
-      setTree(await requestWorkspaceTree(settings, conversationId));
+      const response = await requestWorkspaceTree(settings, requestConversationId);
+      if (previousConversationIdRef.current !== requestConversationId) return;
+      setTree(response);
       setError('');
     } catch (loadError) {
+      if (previousConversationIdRef.current !== requestConversationId) return;
       setError(loadError instanceof Error ? loadError.message : String(loadError));
     } finally {
+      if (previousConversationIdRef.current !== requestConversationId) return;
       setLoading((current) => ({ ...current, tree: false }));
     }
   }, [conversationId, settings]);
 
   const loadDiff = useCallback(async () => {
     if (!conversationId) return;
+    const requestConversationId = conversationId;
     if (!diffPath && !state.activeTargetVersionId) {
       setDiff(null);
       return;
     }
     setLoading((current) => ({ ...current, diff: true }));
     try {
-      setDiff(await requestWorkspaceDiff(settings, conversationId, {
+      const response = await requestWorkspaceDiff(settings, requestConversationId, {
         path: diffPath,
         baseVersionId: state.activeBaseVersionId,
         targetVersionId: state.activeTargetVersionId,
-      }));
+      });
+      if (previousConversationIdRef.current !== requestConversationId) return;
+      setDiff(response);
       setError('');
     } catch {
+      if (previousConversationIdRef.current !== requestConversationId) return;
       setDiff(null);
       setError('');
     } finally {
+      if (previousConversationIdRef.current !== requestConversationId) return;
       setLoading((current) => ({ ...current, diff: false }));
     }
   }, [conversationId, diffPath, settings, state.activeBaseVersionId, state.activeTargetVersionId]);
 
   const loadVersions = useCallback(async () => {
     if (!conversationId) return;
+    const requestConversationId = conversationId;
     setLoading((current) => ({ ...current, versions: true }));
     try {
-      setVersions(await requestWorkspaceVersions(settings, conversationId, state.artifactHistoryFilterPath));
+      const response = await requestWorkspaceVersions(settings, requestConversationId, state.artifactHistoryFilterPath);
+      if (previousConversationIdRef.current !== requestConversationId) return;
+      setVersions(response);
       setError('');
     } catch (loadError) {
+      if (previousConversationIdRef.current !== requestConversationId) return;
       setError(loadError instanceof Error ? loadError.message : String(loadError));
     } finally {
+      if (previousConversationIdRef.current !== requestConversationId) return;
       setLoading((current) => ({ ...current, versions: false }));
     }
   }, [conversationId, settings, state.artifactHistoryFilterPath]);
@@ -153,6 +174,17 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
   const refreshWorkspace = useCallback(async () => {
     await Promise.all([loadSummary(), loadTree(), loadDiff(), loadVersions()]);
   }, [loadDiff, loadSummary, loadTree, loadVersions]);
+
+  useEffect(() => {
+    if (previousConversationIdRef.current === conversationId) return;
+    previousConversationIdRef.current = conversationId;
+    setSummary(null);
+    setTree(null);
+    setDiff(null);
+    setVersions(null);
+    setLoading({ summary: false, tree: false, diff: false, versions: false });
+    setError('');
+  }, [conversationId]);
 
   useEffect(() => {
     if (!conversationId) return;
