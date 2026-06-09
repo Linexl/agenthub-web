@@ -46,6 +46,7 @@ function TreeNode({
   const [open, setOpen] = useState(depth < 2);
   const change = node.change;
   const paddingLeft = 8 + depth * 18;
+  const isDeleted = node.deleted || change?.status === 'deleted';
 
   if (node.type === 'directory') {
     return (
@@ -88,31 +89,33 @@ function TreeNode({
 
   return (
     <div
-      className={`group/tree flex min-h-8 min-w-0 items-center gap-2 rounded-lg pr-2 transition-colors hover:bg-accent ${node.deleted ? 'opacity-70' : ''}`}
+      className={`group/tree flex min-h-8 min-w-0 items-center gap-2 rounded-lg pr-2 transition-colors hover:bg-accent ${isDeleted ? 'opacity-70' : ''}`}
       style={{ paddingLeft: paddingLeft + 20 }}
     >
       <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
       <button
         type="button"
-        disabled={node.deleted}
+        disabled={isDeleted}
         onClick={() => onOpenFile(node.path)}
-        className="min-w-0 flex-1 truncate text-left disabled:cursor-not-allowed"
+        className={`min-w-0 flex-1 truncate text-left disabled:cursor-not-allowed ${
+          isDeleted ? 'line-through decoration-red-500 decoration-2' : ''
+        }`}
         title={node.path}
       >
         {node.name}
       </button>
       <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover/tree:opacity-100">
-        <IconButton title="打开编辑" disabled={node.deleted || !node.editable} onClick={() => onOpenFile(node.path)}>
+        <IconButton title="打开编辑" disabled={isDeleted || !node.editable} onClick={() => onOpenFile(node.path)}>
           <Code2 className="h-3.5 w-3.5" />
         </IconButton>
         <IconButton title="查看 Diff" onClick={() => onDiffFile(node.path)}>
           <GitCompare className="h-3.5 w-3.5" />
         </IconButton>
-        <IconButton title="预览" disabled={!node.previewable || node.deleted} onClick={() => onPreviewFile(node.path)}>
+        <IconButton title="预览" disabled={!node.previewable || isDeleted} onClick={() => onPreviewFile(node.path)}>
           <Eye className="h-3.5 w-3.5" />
         </IconButton>
       </div>
-      <ChangeBadge change={change} deleted={node.deleted} />
+      <ChangeBadge change={isDeleted ? undefined : change} />
     </div>
   );
 }
