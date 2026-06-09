@@ -99,6 +99,7 @@ function WebPreviewArtifactCard({
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -136,21 +137,13 @@ function WebPreviewArtifactCard({
           <ArtifactActionButton label="刷新" onClick={() => setReloadKey((current) => current + 1)}>
             <RefreshCcw className="h-4 w-4" />
           </ArtifactActionButton>
-          <ArtifactActionButton label="打开右侧预览" onClick={() => onArtifactAction(artifact, 'preview')}>
+          <ArtifactActionButton label="全屏预览" onClick={() => setFullscreenOpen(true)}>
             <Maximize2 className="h-4 w-4" />
           </ArtifactActionButton>
         </div>
       </div>
       <div
-        role="button"
-        tabIndex={0}
-        onClick={() => onArtifactAction(artifact, 'preview')}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return;
-          event.preventDefault();
-          onArtifactAction(artifact, 'preview');
-        }}
-        className="artifact-preview-scrollbar relative block max-h-[420px] min-h-64 w-full cursor-pointer overflow-auto bg-white text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="artifact-preview-scrollbar relative max-h-[420px] min-h-64 w-full overflow-auto bg-white text-left"
       >
         <ArtifactCardPreview
           artifact={artifact}
@@ -167,6 +160,14 @@ function WebPreviewArtifactCard({
           </ArtifactPrimaryButton>
         </div>
       </div>
+      {fullscreenOpen ? (
+        <ArtifactPreviewModal
+          artifact={artifact}
+          conversationId={conversationId}
+          onReadArtifact={onReadArtifact}
+          onClose={() => setFullscreenOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LeftSidebar } from './components/LeftSidebar';
 import { ChatArea } from './components/ChatArea';
 import { RightPanel } from './components/RightPanel';
@@ -919,7 +919,7 @@ export default function App() {
     }
   }
 
-  function readArtifact(conversationId: string, path: string): Promise<ArtifactContent> {
+  const readArtifact = useCallback((conversationId: string, path: string): Promise<ArtifactContent> => {
     return requestJson<ProxyEvent>(
       settings,
       `/api/conversations/${encodeURIComponent(conversationId)}/artifacts?path=${encodeURIComponent(path)}`,
@@ -927,7 +927,7 @@ export default function App() {
       if (event.type === 'artifact.content' && isArtifactContent(event.artifact)) return event.artifact;
       throw new Error(typeof event.message === 'string' ? event.message : '读取产物失败');
     });
-  }
+  }, [settings]);
 
   function updateRightPanelState(patch: Partial<RightPanelState>) {
     setRightPanelState((current) => ({ ...current, ...patch }));
