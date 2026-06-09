@@ -305,9 +305,6 @@ function QuoteDraftCard({
   onRemoveQuote: (quoteId: string) => void;
   onClearQuotes: () => void;
 }) {
-  const firstQuote = quotes[0];
-  const summary = firstQuote ? truncateText(firstQuote.text, 86) : '';
-
   return (
     <HoverCard openDelay={150} closeDelay={120}>
       <div className="flex min-w-0 items-center gap-3 rounded-lg border border-border bg-background p-2">
@@ -327,7 +324,6 @@ function QuoteDraftCard({
                   {quotes.length}
                 </span>
               </div>
-              <div className="mt-0.5 truncate text-xs text-muted-foreground">{summary}</div>
             </div>
           </button>
         </HoverCardTrigger>
@@ -368,9 +364,4 @@ function QuoteDraftCard({
       </HoverCardContent>
     </HoverCard>
   );
-}
-
-function truncateText(text: string, maxLength: number) {
-  if (text.length <= maxLength) return text;
-  return `${text.slice(0, maxLength).trimEnd()}...`;
 }
