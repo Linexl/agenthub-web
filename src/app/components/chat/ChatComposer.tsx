@@ -310,31 +310,31 @@ function QuoteDraftCard({
 
   return (
     <HoverCard openDelay={150} closeDelay={120}>
-      <div className="flex min-w-0 items-center gap-3 rounded-lg border border-blue-100 bg-blue-50/65 p-2 text-blue-950">
+      <div className="flex min-w-0 items-center gap-3 rounded-lg border border-border bg-background p-2">
         <HoverCardTrigger asChild>
           <button
             type="button"
             className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
             title="预览引用"
           >
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-blue-100 bg-white">
-              <MessageSquareQuote className="h-5 w-5 text-blue-600" />
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-border bg-muted">
+              <MessageSquareQuote className="h-5 w-5 text-muted-foreground" />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="text-sm font-medium">引用段落</span>
-                <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white">
+                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                   {quotes.length}
                 </span>
               </div>
-              <div className="mt-0.5 truncate text-xs text-blue-700">{summary}</div>
+              <div className="mt-0.5 truncate text-xs text-muted-foreground">{summary}</div>
             </div>
           </button>
         </HoverCardTrigger>
         <button
           type="button"
           onClick={onClearQuotes}
-          className="rounded-md p-1.5 text-blue-700 transition-colors hover:bg-blue-100 hover:text-blue-950"
+          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           title="清除引用"
           aria-label="清除引用"
         >
