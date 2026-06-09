@@ -1,4 +1,4 @@
-import { MessageSquareQuote, Bot, Terminal } from 'lucide-react';
+import { MessageSquareQuote, Bot } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { RefObject } from 'react';
 import { AGENTS } from '../../agenthub';
@@ -6,6 +6,8 @@ import { formatElapsedTime } from '../../time';
 import type { ArtifactAction, ArtifactContent, ChatSession, CustomAgent, SettingsState } from '../../types';
 import type { ParsedArtifact } from './Artifacts';
 import { TurnDiffArtifactCard } from './Artifacts';
+import { BaseAgentLogo } from '../BaseAgentLogo';
+import { CustomAgentAvatar } from '../AgentAvatar';
 import { RunBlock, UserTurnBlock } from './ChatMessageBlocks';
 import type { QuoteDraft } from './types';
 
@@ -118,15 +120,7 @@ export function ChatMessageList({
             请先创建会话，以启动本地 AgentHub 工作区。
           </div>
         ) : session.turns.length === 0 ? (
-          <div className="rounded-2xl border border-border bg-card p-6">
-            <div className="mb-2 flex items-center gap-2 text-sm font-medium">
-              <Terminal className="h-4 w-4" />
-              就绪
-            </div>
-            <p className="text-sm text-muted-foreground">
-              发送第一条消息后会创建后端工作区并启动 acpx。
-            </p>
-          </div>
+          <NewConversationWelcome customAgents={customAgents} />
         ) : (
           session.turns.map((turn) => {
             const hideUserTurn =
@@ -218,6 +212,58 @@ export function ChatMessageList({
 
 function normalizeQuoteText(text: string) {
   return text.replace(/\s+/g, ' ').trim();
+}
+
+function NewConversationWelcome({ customAgents }: { customAgents: CustomAgent[] }) {
+  const baseAgents = AGENTS.filter((agent) => !agent.isOrchestrator);
+  const availableAgentCount = baseAgents.length + customAgents.length;
+
+  return (
+    <div className="flex min-h-[calc(100vh-13rem)] items-center justify-center px-0 py-8 sm:px-4">
+      <section className="w-full max-w-5xl text-center">
+        <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">AgentHub</p>
+        <h1 className="mx-auto mt-3 max-w-3xl text-3xl font-semibold leading-tight text-foreground sm:text-4xl">
+          在 AgentHub 中与 {availableAgentCount} 种智能体进行协作
+        </h1>
+        <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
+          选择合适的 Agent 处理代码、文档、研究和自动化任务，也可以在输入框中使用 @ 同时邀请多个 Agent 进入同一轮协作。
+        </p>
+
+        <div className="mt-8 grid grid-cols-1 gap-3 text-left sm:grid-cols-2 lg:grid-cols-4">
+          {baseAgents.map((agent) => (
+            <div
+              key={agent.id}
+              className="flex min-h-[8.5rem] flex-col rounded-xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-blue-200 hover:bg-accent/50"
+            >
+              <div className="flex items-center gap-3">
+                <BaseAgentLogo agentId={agent.id} className="h-10 w-10 rounded-xl" />
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold text-card-foreground">{agent.name}</div>
+                  <div className="truncate text-xs text-muted-foreground">{agent.runtime || agent.provider || 'Agent runtime'}</div>
+                </div>
+              </div>
+              <p className="mt-3 line-clamp-3 text-xs leading-5 text-muted-foreground">{agent.description}</p>
+            </div>
+          ))}
+          {customAgents.map((agent) => (
+            <div
+              key={agent.id}
+              className="flex min-h-[8.5rem] flex-col rounded-xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-blue-200 hover:bg-accent/50"
+            >
+              <div className="flex items-center gap-3">
+                <CustomAgentAvatar agent={agent} className="h-10 w-10 rounded-xl" iconClassName="h-5 w-5 text-white" />
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold text-card-foreground">{agent.name}</div>
+                  <div className="truncate text-xs text-muted-foreground">自定义 Agent</div>
+                </div>
+              </div>
+              <p className="mt-3 line-clamp-3 text-xs leading-5 text-muted-foreground">{agent.description || '基于基础 Agent 扩展的专用协作智能体。'}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
 }
 
 function resolveRunLabel(agentId: string, customAgents: CustomAgent[]) {
