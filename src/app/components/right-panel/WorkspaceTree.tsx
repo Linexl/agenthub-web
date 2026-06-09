@@ -97,7 +97,6 @@ function TreeNode({
         className={`min-w-0 flex-1 truncate text-sm ${
           isDeleted ? 'line-through decoration-red-500 decoration-[1px]' : ''
         }`}
-        title={node.path}
       >
         {node.name}
       </span>
@@ -154,7 +153,7 @@ function ChangeBadge({
   const additions = change?.additions || 0;
   const deletions = change?.deletions || 0;
   if ((!change || change.status === 'unchanged') && !deleted && !additions && !deletions) {
-    return <span className={compact ? 'w-10 shrink-0' : 'w-[4.75rem] shrink-0'} />;
+    return null;
   }
 
   const label = formatChangeLabel(change, deleted, compact);
