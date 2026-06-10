@@ -519,7 +519,7 @@ export function RunBlock({
   }, [agentInfoOpen]);
 
   return (
-    <div className="relative" ref={agentInfoRef}>
+    <div className={`relative ${hasArtifactBlocks || artifacts.length > 0 ? 'pb-3' : ''}`} ref={agentInfoRef}>
       <button
         type="button"
         disabled={isOrchestratorRun}
