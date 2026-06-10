@@ -12,7 +12,7 @@ import {
   RefreshCcw,
   X,
 } from 'lucide-react';
-import { apiBaseUrl, requestPageTitle, workspaceFileRawUrl } from '../../api';
+import { apiBaseUrl, requestPageTitle, workspaceFileRawPathUrl, workspaceFileRawUrl } from '../../api';
 import { MarkdownMessage } from './MarkdownMessage';
 import { PptxPreview } from '../preview/PptxPreview';
 import type { ArtifactAction, ArtifactContent, SettingsState, TurnDiffCard } from '../../types';
@@ -313,8 +313,8 @@ function ArtifactCardPreview({
     return (
       <iframe
         title={preview.artifact.title}
-        srcDoc={preview.content.content}
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+        srcDoc={htmlPreviewSrcDoc(settings, conversationId, preview.content.path, preview.content.content)}
+        sandbox="allow-scripts allow-forms allow-popups"
         className="h-[720px] min-h-[420px] w-full pointer-events-none border-0 bg-white"
       />
     );
@@ -573,8 +573,8 @@ export function ArtifactPreviewModal({
           ) : preview?.renderType === 'html' ? (
             <iframe
               title={displayArtifact.title}
-              srcDoc={preview.content.content}
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+              srcDoc={htmlPreviewSrcDoc(settings, conversationId, preview.content.path, preview.content.content)}
+              sandbox="allow-scripts allow-forms allow-popups"
               className="h-full w-full border-0 bg-white"
             />
           ) : preview?.renderType === 'markdown' ? (
@@ -780,4 +780,36 @@ function deploymentUrlFromArtifact(settings: SettingsState, artifact: ParsedArti
 function openExternalUrl(url: string) {
   if (!url) return;
   window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+function htmlPreviewSrcDoc(settings: SettingsState, conversationId: string, path: string, content: string) {
+  const baseUrl = workspaceFileRawPathUrl(settings, conversationId, path);
+  const baseTag = `<base href="${escapeHtml(baseUrl)}">`;
+  const rewrittenContent = rewriteRootRelativeAssetUrls(settings, conversationId, content);
+  if (/<head[\s>]/i.test(rewrittenContent)) {
+    return rewrittenContent.replace(/<head([^>]*)>/i, `<head$1>${baseTag}`);
+  }
+  if (/<html[\s>]/i.test(rewrittenContent)) {
+    return rewrittenContent.replace(/<html([^>]*)>/i, `<html$1><head>${baseTag}</head>`);
+  }
+  return `${baseTag}${rewrittenContent}`;
+}
+
+function rewriteRootRelativeAssetUrls(settings: SettingsState, conversationId: string, content: string) {
+  return content.replace(
+    /\b(src|href|poster|data)=("|')\/(?!\/)([^"']*)\2/gi,
+    (_match, attr: string, quote: string, assetPath: string) => (
+      `${attr}=${quote}${workspaceFileRawPathUrl(settings, conversationId, assetPath)}${quote}`
+    ),
+  );
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[char] || char));
 }

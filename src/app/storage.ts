@@ -16,6 +16,10 @@ const SETTINGS_KEY = 'agenthub.settings.v2';
 const CUSTOM_AGENTS_KEY = 'agenthub.customAgents.v1';
 const CHAT_UI_STATE_KEY = 'agenthub.chatUiState.v1';
 const LEGACY_SESSIONS_KEY = 'agenthub.sessions.v1';
+const MAX_PERSISTED_SESSIONS = 100;
+const MAX_COMPACT_RUN_TEXT = 80_000;
+const MAX_COMPACT_PROMPT_TEXT = 12_000;
+const MAX_MINIMAL_RUN_TEXT = 12_000;
 
 export type ChatUiState = {
   activeSessionId: string;
@@ -39,7 +43,30 @@ export function loadSessions(): ChatSession[] {
 }
 
 export function saveSessions(sessions: ChatSession[]) {
-  localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions.slice(0, 100)));
+  const persistableSessions = sessions.slice(0, MAX_PERSISTED_SESSIONS);
+  const payloads = [
+    persistableSessions,
+    persistableSessions.map(compactSession),
+    persistableSessions.slice(0, 50).map(compactSession),
+    persistableSessions.slice(0, 20).map(minimizeSession),
+    persistableSessions.slice(0, 5).map(minimizeSession),
+    persistableSessions.slice(0, 1).map(sessionShell),
+  ];
+
+  for (const payload of payloads) {
+    try {
+      localStorage.setItem(SESSIONS_KEY, JSON.stringify(payload));
+      return;
+    } catch (error) {
+      if (!isStorageQuotaError(error)) throw error;
+    }
+  }
+
+  try {
+    localStorage.removeItem(SESSIONS_KEY);
+  } catch {
+    // Storage may be unavailable or already over quota.
+  }
 }
 
 export function loadSettings(): SettingsState {
@@ -421,6 +448,85 @@ function normalizeRun(value: unknown): AgentRunView {
     updatedAt: typeof record?.updatedAt === 'string' ? record.updatedAt : timestamp,
     pinnedContextAt: typeof record?.pinnedContextAt === 'string' ? record.pinnedContextAt : undefined,
   };
+}
+
+function compactSession(session: ChatSession): ChatSession {
+  return {
+    ...session,
+    turns: session.turns.map((turn) => ({
+      ...turn,
+      backendPrompt: compactBackendPrompt(turn.backendPrompt),
+      runs: turn.runs.map((run) => ({
+        ...run,
+        content: truncateText(run.content, MAX_COMPACT_RUN_TEXT),
+        thoughtContent: truncateText(run.thoughtContent, MAX_COMPACT_RUN_TEXT),
+        activeThoughtContent: '',
+        events: [],
+      })),
+    })),
+  };
+}
+
+function minimizeSession(session: ChatSession): ChatSession {
+  return {
+    ...compactSession(session),
+    files: [],
+    turns: session.turns.slice(-20).map((turn) => ({
+      ...turn,
+      backendPrompt: undefined,
+      diffCard: undefined,
+      runs: turn.runs.map((run) => ({
+        ...run,
+        content: truncateText(run.content, MAX_MINIMAL_RUN_TEXT),
+        thoughtContent: truncateText(run.thoughtContent, MAX_MINIMAL_RUN_TEXT),
+        activeThoughtContent: '',
+        events: [],
+        permissions: run.permissions.filter((permission) => permission.status === 'pending'),
+      })),
+    })),
+  };
+}
+
+function sessionShell(session: ChatSession): ChatSession {
+  return {
+    ...session,
+    turns: [],
+    files: [],
+    filesUpdatedAt: undefined,
+    filesTruncated: false,
+  };
+}
+
+function compactBackendPrompt(prompt: BackendPromptDebug | undefined): BackendPromptDebug | undefined {
+  if (!prompt) return undefined;
+  return {
+    ...prompt,
+    prompt: truncateText(prompt.prompt, MAX_COMPACT_PROMPT_TEXT),
+    userPrompt: truncateText(prompt.userPrompt, MAX_COMPACT_PROMPT_TEXT),
+    agentSnapshots: prompt.agentSnapshots.map((snapshot) => ({
+      ...snapshot,
+      finalSystemPrompt: truncateText(snapshot.finalSystemPrompt, MAX_COMPACT_PROMPT_TEXT),
+      finalPrompt: truncateText(snapshot.finalPrompt, MAX_COMPACT_PROMPT_TEXT),
+      promptParts: {
+        platform: truncateText(snapshot.promptParts.platform, MAX_COMPACT_PROMPT_TEXT),
+        everyTurn: truncateText(snapshot.promptParts.everyTurn, MAX_COMPACT_PROMPT_TEXT),
+        customAgent: truncateText(snapshot.promptParts.customAgent, MAX_COMPACT_PROMPT_TEXT),
+        userMessage: truncateText(snapshot.promptParts.userMessage, MAX_COMPACT_PROMPT_TEXT),
+      },
+    })),
+  };
+}
+
+function truncateText(value: string, maxLength: number) {
+  if (value.length <= maxLength) return value;
+  return `${value.slice(0, maxLength)}\n\n[内容过长，已在本地缓存中截断]`;
+}
+
+function isStorageQuotaError(error: unknown) {
+  return error instanceof DOMException && (
+    error.name === 'QuotaExceededError' ||
+    error.name === 'NS_ERROR_DOM_QUOTA_REACHED'
+  );
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {

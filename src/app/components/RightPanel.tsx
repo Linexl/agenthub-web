@@ -60,7 +60,7 @@ const debugTabs: Array<[RightPanelTab, typeof Eye, string]> = [
 ];
 
 export function RightPanel({ session, settings, state, onStateChange }: RightPanelProps) {
-  const conversationId = session?.id && !session.id.startsWith('pending_') ? session.id : '';
+  const conversationId = session?.id && isPersistedConversationId(session.id) ? session.id : '';
   const [summary, setSummary] = useState<WorkspaceSummaryResponse | null>(null);
   const [tree, setTree] = useState<WorkspaceTreeResponse | null>(null);
   const [diff, setDiff] = useState<WorkspaceDiffResponse | null>(null);
@@ -433,4 +433,8 @@ export function RightPanel({ session, settings, state, onStateChange }: RightPan
 
 function EmptyState({ text }: { text: string }) {
   return <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">{text}</div>;
+}
+
+function isPersistedConversationId(sessionId: string) {
+  return Boolean(sessionId && sessionId !== 'draft_new_session' && !sessionId.startsWith('pending_'));
 }

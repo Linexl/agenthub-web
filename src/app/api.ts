@@ -67,6 +67,16 @@ export function workspaceFileRawUrl(settings: SettingsState, conversationId: str
   return apiUrl(settings, workspaceUrl(conversationId, 'raw', { path }));
 }
 
+export function workspaceFileRawPathUrl(settings: SettingsState, conversationId: string, path: string) {
+  const cleanPath = path.split(/[?#]/)[0];
+  const encodedPath = cleanPath
+    .split('/')
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join('/');
+  return apiUrl(settings, `/api/conversations/${encodeURIComponent(conversationId)}/workspace/raw-path/${encodedPath}`);
+}
+
 export function requestPageTitle(settings: SettingsState, url: string) {
   return requestJson<{ title: string }>(settings, `/api/page-title?url=${encodeURIComponent(url)}`);
 }

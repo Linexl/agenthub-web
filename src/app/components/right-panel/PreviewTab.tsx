@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Copy, ExternalLink, RefreshCcw } from 'lucide-react';
-import { readWorkspaceFile, workspaceFileRawUrl } from '../../api';
+import { readWorkspaceFile, workspaceFileRawPathUrl, workspaceFileRawUrl } from '../../api';
 import type { SettingsState, WorkspaceFileContent } from '../../types';
 import { MarkdownMessage } from '../chat/MarkdownMessage';
 import { PptxPreview } from '../preview/PptxPreview';
@@ -102,8 +102,8 @@ export function PreviewTab({
         ) : previewType === 'html' ? (
           <iframe
             title={file.name}
-            srcDoc={file.content}
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+            srcDoc={htmlPreviewSrcDoc(settings, conversationId, file.path, file.content)}
+            sandbox="allow-scripts allow-forms allow-popups"
             className="h-full w-full border-0 bg-white"
           />
         ) : previewType === 'pptx' ? (
@@ -141,6 +141,28 @@ function openPreviewWindow(file: WorkspaceFileContent | null, previewType?: stri
   }
   win.document.write(`<pre>${escapeHtml(file.content)}</pre>`);
   win.document.close();
+}
+
+function htmlPreviewSrcDoc(settings: SettingsState, conversationId: string, path: string, content: string) {
+  const baseUrl = workspaceFileRawPathUrl(settings, conversationId, path);
+  const baseTag = `<base href="${escapeHtml(baseUrl)}">`;
+  const rewrittenContent = rewriteRootRelativeAssetUrls(settings, conversationId, content);
+  if (/<head[\s>]/i.test(rewrittenContent)) {
+    return rewrittenContent.replace(/<head([^>]*)>/i, `<head$1>${baseTag}`);
+  }
+  if (/<html[\s>]/i.test(rewrittenContent)) {
+    return rewrittenContent.replace(/<html([^>]*)>/i, `<html$1><head>${baseTag}</head>`);
+  }
+  return `${baseTag}${rewrittenContent}`;
+}
+
+function rewriteRootRelativeAssetUrls(settings: SettingsState, conversationId: string, content: string) {
+  return content.replace(
+    /\b(src|href|poster|data)=("|')\/(?!\/)([^"']*)\2/gi,
+    (_match, attr: string, quote: string, assetPath: string) => (
+      `${attr}=${quote}${workspaceFileRawPathUrl(settings, conversationId, assetPath)}${quote}`
+    ),
+  );
 }
 
 function escapeHtml(value: string) {
