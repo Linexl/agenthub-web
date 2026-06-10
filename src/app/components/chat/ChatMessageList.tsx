@@ -49,6 +49,10 @@ export function ChatMessageList({
 }) {
   const [quoteSelection, setQuoteSelection] = useState<QuoteSelection | null>(null);
   const showNewConversationWelcome = Boolean(session && session.turns.length === 0);
+  const latestDiffCard = session?.turns.reduce(
+    (card, turn) => turn.diffCard || card,
+    undefined as ChatSession['turns'][number]['diffCard'],
+  );
 
   useEffect(() => {
     function updateQuoteSelection() {
@@ -129,76 +133,80 @@ export function ChatMessageList({
         ) : showNewConversationWelcome ? (
           <NewConversationWelcome customAgents={customAgents} />
         ) : (
-          session.turns.map((turn) => {
-            const hideUserTurn =
-              (turn.kind === 'dispatch' && !turn.userMessage && !turn.attachments?.length) ||
-              (turn.kind === 'orchestrator' && !turn.userMessage && !turn.dispatches?.length);
-            return (
-              <section key={turn.id} className="space-y-4 px-11">
-                {hideUserTurn ? null : (
-                  <UserTurnBlock
-                    turn={turn}
-                    orchestratorAvatar={settings.orchestrator}
-                    nowMs={nowMs}
-                    conversationId={session.id}
-                    onToggleContextPin={onToggleMessageContextPin}
-                    messageLabel={turn.kind === 'user' ? '我' : turn.kind === 'orchestrator' ? 'Orchestrator' : '系统'}
-                  />
-                )}
-                <div className="space-y-1">
-                  {turn.kind === 'orchestrator' || turn.kind === 'system' || turn.targetAgentIds?.length === 0 ? null : turn.runs.length === 0 ? (
-                    <div className="relative">
-                      <div className="absolute -left-11 top-0 flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500">
-                        <Bot className="h-4 w-4 text-white" />
-                      </div>
-                      <div className="min-w-0 w-fit max-w-full">
-                        <div className="mb-2 flex items-baseline gap-2">
-                          <span className="text-base font-medium leading-none">AgentHub</span>
-                          <span className="text-xs leading-none text-muted-foreground">
-                            工作中 · {formatElapsedTime(turn.createdAt, nowMs)}
-                          </span>
+          <>
+            {session.turns.map((turn) => {
+              const hideUserTurn =
+                (turn.kind === 'dispatch' && !turn.userMessage && !turn.attachments?.length) ||
+                (turn.kind === 'orchestrator' && !turn.userMessage && !turn.dispatches?.length);
+              return (
+                <section key={turn.id} className="space-y-4 px-11">
+                  {hideUserTurn ? null : (
+                    <UserTurnBlock
+                      turn={turn}
+                      orchestratorAvatar={settings.orchestrator}
+                      nowMs={nowMs}
+                      conversationId={session.id}
+                      onToggleContextPin={onToggleMessageContextPin}
+                      messageLabel={turn.kind === 'user' ? '我' : turn.kind === 'orchestrator' ? 'Orchestrator' : '系统'}
+                    />
+                  )}
+                  <div className="space-y-1">
+                    {turn.kind === 'orchestrator' || turn.kind === 'system' || turn.targetAgentIds?.length === 0 ? null : turn.runs.length === 0 ? (
+                      <div className="relative">
+                        <div className="absolute -left-11 top-0 flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500">
+                          <Bot className="h-4 w-4 text-white" />
                         </div>
-                        <div className="flex min-h-[2.75rem] w-fit items-center rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3">
-                          <div className="flex items-center gap-1">
-                            <div className="h-2 w-2 animate-bounce rounded-full bg-gray-400" />
-                            <div className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:150ms]" />
-                            <div className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:300ms]" />
+                        <div className="min-w-0 w-fit max-w-full">
+                          <div className="mb-2 flex items-baseline gap-2">
+                            <span className="text-base font-medium leading-none">AgentHub</span>
+                            <span className="text-xs leading-none text-muted-foreground">
+                              工作中 · {formatElapsedTime(turn.createdAt, nowMs)}
+                            </span>
+                          </div>
+                          <div className="flex min-h-[2.75rem] w-fit items-center rounded-2xl rounded-tl-md border border-border bg-card px-4 py-3">
+                            <div className="flex items-center gap-1">
+                              <div className="h-2 w-2 animate-bounce rounded-full bg-gray-400" />
+                              <div className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:150ms]" />
+                              <div className="h-2 w-2 animate-bounce rounded-full bg-gray-400 [animation-delay:300ms]" />
+                            </div>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  ) : (
-                    turn.runs.map((run) => (
-                      <RunBlock
-                        key={run.runId}
-                        run={run}
-                        backendPrompt={turn.backendPrompt}
-                        customAgents={customAgents}
-                        debugMode={debugMode}
-                        showThoughtProcess={settings.showThoughtProcess}
-                        nowMs={nowMs}
-                        conversationId={session.id}
-                        settings={settings}
-                        orchestratorAvatar={settings.orchestrator}
-                        onReadArtifact={onReadArtifact}
-                        onArtifactAction={onArtifactAction}
-                        turnId={turn.id}
-                        onRegenerate={() => onRegenerateRun({ conversationId: session.id, turnId: turn.id, runId: run.runId })}
-                        onToggleContextPin={onToggleMessageContextPin}
-                        messageLabel={resolveRunLabel(run.agent, customAgents)}
-                      />
-                    ))
-                  )}
-                </div>
-                {turn.diffCard ? (
-                  <TurnDiffArtifactCard
-                    diffCard={turn.diffCard}
-                    onOpenDiff={(path, scope) => onOpenDiff({ path, scope })}
-                  />
-                ) : null}
+                    ) : (
+                      turn.runs.map((run) => (
+                        <RunBlock
+                          key={run.runId}
+                          run={run}
+                          backendPrompt={turn.backendPrompt}
+                          customAgents={customAgents}
+                          debugMode={debugMode}
+                          showThoughtProcess={settings.showThoughtProcess}
+                          nowMs={nowMs}
+                          conversationId={session.id}
+                          settings={settings}
+                          orchestratorAvatar={settings.orchestrator}
+                          onReadArtifact={onReadArtifact}
+                          onArtifactAction={onArtifactAction}
+                          turnId={turn.id}
+                          onRegenerate={() => onRegenerateRun({ conversationId: session.id, turnId: turn.id, runId: run.runId })}
+                          onToggleContextPin={onToggleMessageContextPin}
+                          messageLabel={resolveRunLabel(run.agent, customAgents)}
+                        />
+                      ))
+                    )}
+                  </div>
+                </section>
+              );
+            })}
+            {latestDiffCard ? (
+              <section className="px-11">
+                <TurnDiffArtifactCard
+                  diffCard={latestDiffCard}
+                  onOpenDiff={(path, scope) => onOpenDiff({ path, scope })}
+                />
               </section>
-            );
-          })
+            ) : null}
+          </>
         )}
       </div>
       {quoteSelection ? (
