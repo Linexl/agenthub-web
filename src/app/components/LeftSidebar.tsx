@@ -542,9 +542,6 @@ function SessionListSection({
                           {session.unreadCount > 99 ? '99+' : session.unreadCount}
                         </span>
                       ) : null}
-                      {session.pinnedAt ? (
-                        <Pin className="h-3.5 w-3.5 shrink-0 text-blue-500" />
-                      ) : null}
                     </div>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <div className="flex min-w-0 flex-1 items-center gap-1">
