@@ -257,6 +257,13 @@ export type WorkspaceVersionsResponse = ProxyEvent & {
   versions: WorkspaceVersion[];
 };
 
+export type WorkspaceVersionCreateResponse = ProxyEvent & {
+  type: 'workspace.version.created';
+  version?: WorkspaceVersion;
+  changed: boolean;
+  summary: WorkspaceChangeSummary;
+};
+
 export type WorkspaceRollbackResponse = ProxyEvent & {
   type: 'workspace.rollback';
   restoredFrom: WorkspaceVersion;

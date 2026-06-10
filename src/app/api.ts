@@ -6,6 +6,7 @@ import type {
   WorkspaceRollbackResponse,
   WorkspaceSummaryResponse,
   WorkspaceTreeResponse,
+  WorkspaceVersionCreateResponse,
   WorkspaceVersionsResponse,
 } from './types';
 
@@ -102,6 +103,17 @@ export function requestWorkspaceDiff(
 
 export function requestWorkspaceVersions(settings: SettingsState, conversationId: string, path?: string) {
   return requestJson<WorkspaceVersionsResponse>(settings, workspaceUrl(conversationId, 'versions', { path }));
+}
+
+export function createWorkspaceVersion(
+  settings: SettingsState,
+  conversationId: string,
+  input: { kind?: string; title?: string; description?: string } = {},
+) {
+  return requestJson<WorkspaceVersionCreateResponse>(settings, `/api/conversations/${encodeURIComponent(conversationId)}/workspace/version`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 }
 
 export function rollbackWorkspaceVersion(settings: SettingsState, conversationId: string, versionId: string) {

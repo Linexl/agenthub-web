@@ -4,7 +4,7 @@ import { ChatArea } from './components/ChatArea';
 import { RightPanel } from './components/RightPanel';
 import { SettingsPage } from './components/SettingsPage';
 import { AgentsPage } from './components/AgentsPage';
-import { apiBaseUrl, apiUrl, openTurnEventSource, requestJson, requestWorkspaceDiff } from './api';
+import { apiBaseUrl, apiUrl, createWorkspaceVersion, openTurnEventSource, requestJson, requestWorkspaceDiff } from './api';
 import {
   applyPermissionEvent,
   allMentionableAgents,
@@ -1065,6 +1065,10 @@ export default function App() {
 
   async function loadTurnDiffCard(conversationId: string, turnId: string) {
     try {
+      await createWorkspaceVersion(settings, conversationId, {
+        kind: 'agent',
+        title: 'Agent 生成版本',
+      });
       const diff = await requestWorkspaceDiff(settings, conversationId);
       const firstCodeFile = diff.files.find(isCodeDiffFile);
       const diffCard: TurnDiffCard | undefined = firstCodeFile
@@ -1084,6 +1088,11 @@ export default function App() {
       ));
     } catch (error) {
       console.warn('Failed to load turn diff card', error);
+      appendSystemTurn(
+        conversationId,
+        `无法创建工作区版本或加载 Diff：${error instanceof Error ? error.message : String(error)}`,
+        turnId,
+      );
     }
   }
 
